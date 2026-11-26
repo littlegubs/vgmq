@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core'
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { HttpClient } from '@angular/common/http'
 import { MatDialog } from '@angular/material/dialog'
 import { ReportDialogComponent } from './report-dialog/report-dialog.component'
@@ -28,6 +28,7 @@ export interface LobbyReport {
   selector: 'app-reports',
   templateUrl: './reports.component.html',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [CommonModule, SharedModule],
 })
 export class ReportsComponent implements OnInit {

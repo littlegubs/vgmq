@@ -1,15 +1,16 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { firstValueFrom, Subscription } from 'rxjs'
 
 @Component({
   selector: 'app-lobby-countdown',
   templateUrl: './countdown.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class CountdownComponent implements OnInit, OnDestroy {
   countdown: number | undefined
-  countdownInterval: NodeJS.Timeout | undefined
+  countdownInterval: ReturnType<typeof setInterval> | undefined
   subscriptions: Array<Subscription> = []
 
   isPaused: boolean = false

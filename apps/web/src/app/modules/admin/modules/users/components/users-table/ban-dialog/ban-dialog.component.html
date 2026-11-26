@@ -8,19 +8,25 @@
       placeholder="Reason for ban"
       [ngClass]="{ 'is-invalid': form.invalid && (form.dirty || form.touched) }"
     />
-    <div *ngIf="form.errors" class="invalid-feedback">
-      <ng-container *ngIf="form.errors.serverError">
-        {{ form.errors.serverError }}
-      </ng-container>
+    @if (form.errors) {
+    <div class="invalid-feedback">
+      @if (form.errors.serverError) {
+      {{ form.errors.serverError }}
+      }
     </div>
+    }
   </form>
-  <p *ngIf="errorMessage" class="text-danger">{{ errorMessage }}</p>
+  @if (errorMessage) {
+  <p class="text-danger">{{ errorMessage }}</p>
+  }
   <button
     class="btn btn-outline-primary tw-mt-4"
     [disabled]="form.invalid || loading"
     [ngClass]="{ disabled: form.invalid || loading }"
     (click)="form.invalid || loading || submit()"
   >
-    Ban<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" *ngIf="loading"></span>
+    Ban@if (loading) {
+    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+    }
   </button>
 </div>

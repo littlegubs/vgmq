@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyHttpService } from '../../../../core/http/lobby.http.service'
 import { Lobby, LobbyStatuses } from '../../../../shared/models/lobby'
 import { LobbyUserRoles } from '../../../../shared/models/lobby-user'
@@ -10,11 +10,12 @@ import { Router } from '@angular/router'
 @Component({
   selector: 'app-button-play',
   templateUrl: './button-play.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ButtonPlayComponent implements OnInit, OnDestroy {
   lobby?: Lobby
-  role: string
+  role: LobbyUserRoles
   lobbyUsersRoles = LobbyUserRoles
   lobbyStatus = LobbyStatuses
   subscriptions: Subscription[] = []

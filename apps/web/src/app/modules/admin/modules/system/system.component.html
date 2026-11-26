@@ -1,43 +1,23 @@
 <div class="tw-flex tw-justify-center tw-mt-2 tw-gap-4">
   <button class="btn btn-primary" [disabled]="getListJobsLoading" (click)="listJobs()">
-    list jobs
-    <span
-      class="spinner-border spinner-border-sm"
-      type="button"
-      role="status"
-      aria-hidden="true"
-      *ngIf="getListJobsLoading"
-    ></span>
+    list jobs @if (getListJobsLoading) {
+    <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+    }
   </button>
   <button class="btn btn-primary" [disabled]="resetPublicLobbiesLoading" (click)="resetPublicLobbies()">
-    reset public lobbies
-    <span
-      class="spinner-border spinner-border-sm"
-      type="button"
-      role="status"
-      aria-hidden="true"
-      *ngIf="resetPublicLobbiesLoading"
-    ></span>
+    reset public lobbies @if (resetPublicLobbiesLoading) {
+    <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+    }
   </button>
   <button class="btn btn-primary" [disabled]="resetPrivateLobbiesLoading" (click)="resetPrivateLobbies()">
-    reset private lobbies
-    <span
-      class="spinner-border spinner-border-sm"
-      type="button"
-      role="status"
-      aria-hidden="true"
-      *ngIf="resetPrivateLobbiesLoading"
-    ></span>
+    reset private lobbies @if (resetPrivateLobbiesLoading) {
+    <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+    }
   </button>
   <input type="text" [formControl]="lobbyMessage" />
   <button class="btn btn-primary" [disabled]="lobbyMessageLoading" (click)="sendMessageToLobbies()">
-    Send message to all lobbies
-    <span
-      class="spinner-border spinner-border-sm"
-      type="button"
-      role="status"
-      aria-hidden="true"
-      *ngIf="lobbyMessageLoading"
-    ></span>
+    Send message to all lobbies @if (lobbyMessageLoading) {
+    <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+    }
   </button>
 </div>

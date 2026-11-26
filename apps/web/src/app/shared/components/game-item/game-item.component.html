@@ -1,7 +1,7 @@
 <div style="position: relative; aspect-ratio: 3/4; display: flex; align-items: center">
   <div class="w-100 tw-cursor-pointer" (click)="click()">
+    @if (game.cover) {
     <img
-      *ngIf="game.cover; else noImage"
       [src]="'https://images.igdb.com/igdb/image/upload/t_720p/' + game.cover.imageId + '.jpg'"
       class="card-img-top tw-rounded-xl"
       style="flex: 0"
@@ -9,11 +9,11 @@
       [alt]="game.name"
       (load)="hidden = false"
     />
-    <ng-template #noImage>
-      <div class="p-2 text-center">
-        <h2 class="m-0">{{ game.name }}</h2>
-      </div>
-    </ng-template>
+    } @else {
+    <div class="p-2 text-center">
+      <h2 class="m-0">{{ game.name }}</h2>
+    </div>
+    }
   </div>
   <div
     class="w-100 h-100 tw-rounded-xl"
@@ -39,8 +39,8 @@
     </button>
   </div>
   <ng-container>
+    @if (game.selectedByUser === false) {
     <button
-      *ngIf="game.selectedByUser === false"
       [ngStyle]="{ 'background-color': game.cover ? game.cover.colorPalette.backgroundColorHex : '#171717' }"
       class="game-item-cta"
       mat-mini-fab
@@ -49,8 +49,8 @@
     >
       <mat-icon>add</mat-icon>
     </button>
+    } @if (game.selectedByUser === true) {
     <button
-      *ngIf="game.selectedByUser === true"
       [ngStyle]="{ 'background-color': game.cover ? game.cover.colorPalette.backgroundColorHex : '#171717' }"
       class="game-item-cta"
       mat-mini-fab
@@ -59,5 +59,6 @@
     >
       <mat-icon>remove</mat-icon>
     </button>
+    }
   </ng-container>
 </div>

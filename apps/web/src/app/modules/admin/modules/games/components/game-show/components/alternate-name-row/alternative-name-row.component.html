@@ -7,5 +7,7 @@
     (click)="loading || disabled || toggle()"
   >
   </mat-slide-toggle>
-  <span class="spinner-border text-primary spinner-border-sm" role="status" aria-hidden="true" *ngIf="loading"></span>
+  @if (loading) {
+  <span class="spinner-border text-primary spinner-border-sm" role="status" aria-hidden="true"></span>
+  }
 </td>

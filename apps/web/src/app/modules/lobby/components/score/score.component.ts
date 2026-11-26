@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Subscription } from 'rxjs'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
@@ -6,6 +6,7 @@ import { LobbyUser } from '../../../../shared/models/lobby-user'
 @Component({
   selector: 'app-lobby-score',
   templateUrl: './score.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ScoreComponent implements OnInit, OnDestroy {

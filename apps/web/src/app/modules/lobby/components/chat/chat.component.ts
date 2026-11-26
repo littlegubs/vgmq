@@ -7,6 +7,7 @@ import {
   QueryList,
   ViewChild,
   ViewChildren,
+  ChangeDetectionStrategy,
 } from '@angular/core'
 import { Subscription } from 'rxjs'
 import { FormControl, Validators } from '@angular/forms'
@@ -19,6 +20,7 @@ import { MatSnackBar } from '@angular/material/snack-bar'
 @Component({
   selector: 'app-lobby-chat',
   templateUrl: './chat.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ChatComponent implements OnInit, AfterViewInit, OnDestroy {

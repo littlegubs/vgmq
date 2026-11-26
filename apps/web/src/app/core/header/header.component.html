@@ -19,9 +19,11 @@
       <li class="nav-item" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
         <a class="nav-link nav-text" routerLink="/games" (click)="basicNav.hide()">Games</a>
       </li>
-      <li class="nav-item" *ngIf="showAdminNav" routerLinkActive="active">
+      @if (showAdminNav) {
+      <li class="nav-item" routerLinkActive="active">
         <a class="nav-link nav-text" routerLink="/admin" (click)="basicNav.hide()">Admin</a>
       </li>
+      }
       <li class="nav-item tw-block lg:tw-hidden" routerLinkActive="active">
         <a href="https://www.patreon.com/c/littlegubs" target="_blank">
           <img height="43px" width="43px" src="assets/svg/PATREON_SYMBOL_1_WHITE_RGB.svg" />
@@ -42,15 +44,14 @@
             {{ username }}
             <img class="tw-rounded-lg" src="assets/svg/down_arrow.svg" width="16" height="16" />
           </a>
-          <div
-            *ngIf="isProfileOpen"
-            class="tw-text-center tw-rounded-b-md tw-top-9 tw-bg-[#000000] tw-absolute tw-w-full tw-z-10"
-          >
+          @if (isProfileOpen) {
+          <div class="tw-text-center tw-rounded-b-md tw-top-9 tw-bg-[#000000] tw-absolute tw-w-full tw-z-10">
             <a class="nav-link nav-text tw-p-1.5" routerLink="/profile" (click)="toggleProfileMenu(); basicNav.hide()"
               >Profile</a
             >
             <a class="nav-link nav-text tw-p-1.5 logout" (click)="logout()">Logout</a>
           </div>
+          }
         </div>
       </li>
     </ul>
@@ -64,13 +65,12 @@
         {{ username }}
         <img class="tw-rounded-lg" src="assets/svg/down_arrow.svg" width="16" height="16" />
       </a>
-      <div
-        *ngIf="isProfileOpen"
-        class="tw-text-center tw-rounded-b-md tw-top-9 tw-bg-[#000000] tw-absolute tw-w-full tw-z-10"
-      >
+      @if (isProfileOpen) {
+      <div class="tw-text-center tw-rounded-b-md tw-top-9 tw-bg-[#000000] tw-absolute tw-w-full tw-z-10">
         <a class="nav-link nav-text tw-p-1.5" routerLink="/profile" (click)="toggleProfileMenu()">Profile</a>
         <a class="nav-link nav-text tw-p-1.5 logout" (click)="logout()">Logout</a>
       </div>
+      }
     </div>
     <a class="tw-mx-0.5 md:tw-mr-2" href="https://www.patreon.com/c/littlegubs" target="_blank">
       <img height="43px" width="43px" src="assets/svg/PATREON_SYMBOL_1_WHITE_RGB.svg" />

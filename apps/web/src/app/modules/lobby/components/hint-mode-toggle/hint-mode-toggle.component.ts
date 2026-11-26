@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Subscription } from 'rxjs'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
@@ -9,6 +9,7 @@ import { MatSlideToggleChange } from '@angular/material/slide-toggle'
 @Component({
   selector: 'app-hint-mode-toggle',
   templateUrl: './hint-mode-toggle.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HintModeToggleComponent implements OnInit, OnDestroy {

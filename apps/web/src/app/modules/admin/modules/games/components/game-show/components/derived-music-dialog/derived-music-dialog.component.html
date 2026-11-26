@@ -11,9 +11,11 @@
         [matAutocomplete]="auto"
       />
       <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayGame">
-        <mat-option *ngFor="let option of games | async | slice : 0 : 30" [value]="option">
+        @for (option of games | async | slice : 0 : 30; track option) {
+        <mat-option [value]="option">
           {{ option.name }}
         </mat-option>
+        }
       </mat-autocomplete>
     </mat-form-field>
   </form>

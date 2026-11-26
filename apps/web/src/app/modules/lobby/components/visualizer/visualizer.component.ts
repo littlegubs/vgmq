@@ -1,4 +1,12 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ChangeDetectionStrategy,
+} from '@angular/core'
 import { createNoise2D } from 'simplex-noise'
 import { Circle } from './circle'
 import { LobbyStore } from '../../../../core/store/lobby.store'
@@ -8,13 +16,14 @@ import { Subscription } from 'rxjs'
 @Component({
   selector: 'app-lobby-visualizer',
   templateUrl: './visualizer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class VisualizerComponent implements OnInit, OnDestroy {
   @ViewChild('canvas', { static: true }) canvasElement!: ElementRef<HTMLCanvasElement>
   audioContext: AudioContext
   analyser: AnalyserNode
-  dataArray: Uint8Array
+  dataArray: Uint8Array<ArrayBuffer>
   bufferLength: number
   circles: Circle[] = []
   noise2D = createNoise2D()
@@ -99,7 +108,7 @@ export class VisualizerComponent implements OnInit, OnDestroy {
     })
   }
 
-  @HostListener('window:resize', ['$event'])
+  @HostListener('window:resize')
   onResize(): void {
     const canvas = this.canvasElement.nativeElement
     this.WIDTH = canvas.width = window.innerWidth

@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core'
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core'
 import { finalize } from 'rxjs/operators'
 import { AlternativeName } from '../../../../../../../../shared/models/alternative-name'
 import { AdminGameHttpService } from '../../../../../../../../core/http/admin-game-http.service'
@@ -7,6 +7,7 @@ import { AdminGameHttpService } from '../../../../../../../../core/http/admin-ga
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: '[alternativeNameRow]',
   templateUrl: './alternative-name-row.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AlternativeNameRowComponent {

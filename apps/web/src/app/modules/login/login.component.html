@@ -3,9 +3,11 @@
   [formGroup]="loginForm"
   (ngSubmit)="loading || recaptchaService.execute()"
 >
-  <div class="col-md-12 alert alert-danger tw-text-center" role="alert" *ngIf="formErrorMessage">
+  @if (formErrorMessage) {
+  <div class="col-md-12 alert alert-danger tw-text-center" role="alert">
     {{ formErrorMessage }}
   </div>
+  }
   <input
     type="email"
     class="form-control !tw-bg-grey tw-text-center tw-w-[300px] md:tw-w-[400px] tw-h-[53px] tw-mt-8 tw-mb-2 tw-rounded-md placeholder:tw-text-white"
@@ -17,9 +19,11 @@
         loginForm.get('email')?.invalid && (loginForm.get('email')?.dirty || loginForm.get('email')?.touched)
     }"
   />
-  <div *ngIf="loginForm.get('email')?.errors?.serverError as error" class="invalid-feedback">
+  @if (loginForm.get('email')?.errors?.serverError; as error) {
+  <div class="invalid-feedback">
     {{ error }}
   </div>
+  }
   <input
     type="password"
     class="form-control !tw-bg-grey tw-text-center tw-w-[300px] md:tw-w-[400px] tw-h-[53px] tw-rounded-md placeholder:tw-text-white"
@@ -30,19 +34,16 @@
         loginForm.get('password')?.invalid && (loginForm.get('password')?.dirty || loginForm.get('password')?.touched)
     }"
   />
-  <div *ngIf="loginForm.get('password')?.errors?.serverError as error" class="invalid-feedback">
+  @if (loginForm.get('password')?.errors?.serverError; as error) {
+  <div class="invalid-feedback">
     {{ error }}
   </div>
+  }
   <div id="g-recaptcha"></div>
   <button type="submit" class="tw-h-btn tw-w-btn tw-bg-lime tw-mt-6 tw-text-black tw-border-none" [disabled]="loading">
-    <span
-      class="spinner-border spinner-border-sm"
-      type="button"
-      role="status"
-      aria-hidden="true"
-      *ngIf="loading"
-    ></span>
-    Login
+    @if (loading) {
+    <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+    } Login
   </button>
   <a routerLink="/reset-password" class="tw-font-poppins tw-text-sm tw-text-white tw-mt-5 tw-no-underline"
     >Forgot your password?</a

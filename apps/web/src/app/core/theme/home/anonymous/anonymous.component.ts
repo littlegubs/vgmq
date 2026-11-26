@@ -1,10 +1,11 @@
-import { Component } from '@angular/core'
+import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { Router } from '@angular/router'
 import { ViewportScroller } from '@angular/common'
 
 @Component({
   selector: 'app-anonymous',
   templateUrl: './anonymous.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AnonymousComponent {

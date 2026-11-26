@@ -1,6 +1,6 @@
 import { Socket } from 'ngx-socket-io'
 import { AuthService } from '../services/auth.service'
-import { Injectable } from '@angular/core'
+import { ApplicationRef, Injectable } from '@angular/core'
 import { environment } from '../../../environments/environment'
 
 @Injectable()
@@ -8,8 +8,8 @@ export class LobbySocket extends Socket {
   lastTriedOutputEventName?: string
   lastTriedOutputArgs?: any[]
 
-  constructor(private authService: AuthService) {
-    super({ url: environment.lobbySocketUrl, options: { transports: ['websocket'] } })
+  constructor(private authService: AuthService, appRef: ApplicationRef) {
+    super({ url: environment.lobbySocketUrl, options: { transports: ['websocket'] } }, appRef)
     this.ioSocket['auth'] = { token: this.authService.getAccessToken() }
   }
 

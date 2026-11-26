@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit } from '@angular/core'
+import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { FormControl } from '@angular/forms'
 import { map, Observable, of } from 'rxjs'
 import { Game } from '../../../../../../../../shared/models/game'
@@ -11,6 +11,7 @@ import { GameHttpService } from '../../../../../../../../core/http/game-http.ser
 @Component({
   selector: 'app-derived-music-dialog-dialog',
   templateUrl: './derived-music-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class DerivedMusicDialogComponent implements OnInit {

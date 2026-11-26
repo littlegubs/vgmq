@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit } from '@angular/core'
+import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog'
 import { HttpClient } from '@angular/common/http'
 import { LobbyReport } from '../reports.component'
@@ -19,6 +19,7 @@ export interface LobbyMessage {
   selector: 'app-report-dialog',
   templateUrl: './report-dialog.component.html',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [CommonModule, SharedModule, MatDialogModule],
 })
 export class ReportDialogComponent implements OnInit {

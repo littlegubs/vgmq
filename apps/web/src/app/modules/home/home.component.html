@@ -11,11 +11,15 @@
   <div class="col-md-6">
     <h3 class="!tw-text-3xl !tw-font-fastup pt-md-0 pt-4">Public lobbies</h3>
     <div class="list-group list-group-light">
-      <app-home-lobby *ngFor="let lobby of publicLobbies" [lobby]="lobby"> </app-home-lobby>
+      @for (lobby of publicLobbies; track lobby) {
+      <app-home-lobby [lobby]="lobby"> </app-home-lobby>
+      }
     </div>
     <h3 class="pt-4 !tw-text-3xl !tw-font-fastup">Custom lobbies</h3>
     <div class="list-group list-group-light">
-      <app-home-lobby *ngFor="let lobby of customLobbies" [lobby]="lobby"> </app-home-lobby>
+      @for (lobby of customLobbies; track lobby) {
+      <app-home-lobby [lobby]="lobby"> </app-home-lobby>
+      }
     </div>
   </div>
 </div>

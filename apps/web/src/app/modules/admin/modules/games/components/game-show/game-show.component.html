@@ -1,208 +1,195 @@
-<ng-container *ngIf="loading; else gameShow">
-  <div class="d-flex justify-content-center">
-    <div class="spinner-border orange" role="status">
-      <span class="sr-only">Loading...</span>
-    </div>
+@if (loading) {
+<div class="d-flex justify-content-center">
+  <div class="spinner-border orange" role="status">
+    <span class="sr-only">Loading...</span>
   </div>
-</ng-container>
-<ng-template #gameShow>
-  <h1>{{ game.name }} <a mat-stroked-button href="{{ game.url }}" target="_blank">IDGB</a></h1>
-  <div class="row">
-    <div class="col-md-12">
-      enabled
-      <mat-slide-toggle
-        color="primary"
-        [(ngModel)]="game.enabled"
-        [disabled]="toggleLoading"
-        (click)="loading || toggle()"
-      ></mat-slide-toggle>
-      <span
-        class="spinner-border text-primary spinner-border-sm"
-        role="status"
-        aria-hidden="true"
-        *ngIf="toggleLoading"
-      ></span>
-      <span class="text-danger" *ngIf="toggleErrorMessage">{{ toggleErrorMessage }}</span>
-    </div>
-    <mat-tab-group mat-stretch-tabs="false" mat-align-tabs="start">
-      <mat-tab label="Musics">
-        <h2>Musics</h2>
-        <div [formGroup]="musicUploadForm" class="form-group">
-          <label for="exampleFormControlFile1">add musics</label>
-          <input
-            type="file"
-            class="form-control-file"
-            id="exampleFormControlFile1"
-            formControlName="musics"
-            multiple
-            (change)="preUploadMusic($event)"
-            accept="audio/mpeg"
-            [ngClass]="{ 'is-invalid': musics.invalid && (musics.dirty || musics.touched) }"
-          />
-          <mat-progress-bar mode="determinate" [value]="fileUploadProgress"></mat-progress-bar>
-          <div *ngIf="musics.errors" class="invalid-feedback">
-            {{ musics.errors.apiError }}
-          </div>
-          <button
-            class="btn btn-outline-primary"
-            [disabled]="uploadLoading || musicFiles.length === 0 || generateAlbumLoading"
-            (click)="uploadLoading || musicFiles.length === 0 || uploadMusic()"
-          >
-            Upload
-            <span
-              class="spinner-border spinner-border-sm"
-              role="status"
-              aria-hidden="true"
-              *ngIf="uploadLoading"
-            ></span>
-          </button>
+</div>
+} @else {
+<h1>{{ game.name }} <a mat-stroked-button href="{{ game.url }}" target="_blank">IDGB</a></h1>
+<div class="row">
+  <div class="col-md-12">
+    enabled
+    <mat-slide-toggle
+      color="primary"
+      [(ngModel)]="game.enabled"
+      [disabled]="toggleLoading"
+      (click)="loading || toggle()"
+    ></mat-slide-toggle>
+    @if (toggleLoading) {
+    <span class="spinner-border text-primary spinner-border-sm" role="status" aria-hidden="true"></span>
+    } @if (toggleErrorMessage) {
+    <span class="text-danger">{{ toggleErrorMessage }}</span>
+    }
+  </div>
+  <mat-tab-group mat-stretch-tabs="false" mat-align-tabs="start">
+    <mat-tab label="Musics">
+      <h2>Musics</h2>
+      <div [formGroup]="musicUploadForm" class="form-group">
+        <label for="exampleFormControlFile1">add musics</label>
+        <input
+          type="file"
+          class="form-control-file"
+          id="exampleFormControlFile1"
+          formControlName="musics"
+          multiple
+          (change)="preUploadMusic($event)"
+          accept="audio/mpeg"
+          [ngClass]="{ 'is-invalid': musics.invalid && (musics.dirty || musics.touched) }"
+        />
+        <mat-progress-bar mode="determinate" [value]="fileUploadProgress"></mat-progress-bar>
+        @if (musics.errors) {
+        <div class="invalid-feedback">
+          {{ musics.errors.apiError }}
         </div>
-        <div>
-          <button class="btn btn-small btn-primary" [disabled]="generateAlbumLoading" (click)="createAlbum()">
-            Add new album
-          </button>
-          <button
-            class="btn btn-small btn-primary"
-            [disabled]="generateAlbumLoading"
-            *ngIf="game.musics.length > 0"
-            (click)="generateAlbums()"
-          >
-            Generate albums from files metadata
-          </button>
-          <button class="btn btn-small btn-danger" [disabled]="purgeLoading" (click)="purgeMusics()">
-            Purge musics
-          </button>
-        </div>
-        @if (generateAlbumLoading) {
-        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-        } @else { @for(gameAlbum of game.albums; track gameAlbum) {
-        <div class="example-container">
-          <input
-            class="name-input"
-            #gameAlbumNameInput
-            [(ngModel)]="gameAlbum.name"
-            (keydown.enter)="gameAlbumNameInput.blur()"
-            (blur)="updateAlbumName(gameAlbum)"
-            (focus)="gameAlbumNameInput.select()"
-          />
-          <input
-            #gameAlbumDateInput
-            [(ngModel)]="gameAlbum.date"
-            (keydown.enter)="gameAlbumDateInput.blur()"
-            (blur)="updateAlbumName(gameAlbum)"
-            (focus)="gameAlbumDateInput.select()"
-          />
-          <div class="tw-flex tw-w-[100%]">
-            <div class="tw-w-1/5 pe-4">
-              <div class="tw-w-full tw-aspect-square tw-bg-[#141F2B] tw-relative">
-                <button
-                  class="btn btn-small btn-primary tw-absolute tw-bottom-0 tw-right-0"
-                  (click)="imageUpload.click()"
-                >
-                  Edit image
-                </button>
-                <input
-                  #imageUpload
-                  type="file"
-                  class="form-control-file tw-hidden"
-                  (change)="preUploadImage($event, gameAlbum)"
-                  accept="image/png, image/jpeg"
-                  [ngClass]="{ 'is-invalid': musics.invalid && (musics.dirty || musics.touched) }"
-                />
-                <img
-                  *ngIf="gameAlbum?.cover?.path"
-                  [src]="cdnUrl + gameAlbum.cover.path"
-                  width="100%"
-                  height="100%"
-                  alt="album cover"
-                />
-              </div>
-              <button class="btn btn-danger" (click)="delete(gameAlbum)">Delete album</button>
-            </div>
-            <div class="tw-w-4/5">
-              @for (disk of gameAlbum.disks; track disk) {
-              <h5>Disk {{ disk.number }}</h5>
-              <div
-                cdkDropList
-                class="example-list"
-                [cdkDropListData]="filterByDisk(gameAlbum, disk.number)"
-                #gameAlbumDropList="cdkDropList"
-                (cdkDropListDropped)="drop($event, gameAlbum, disk.number)"
-                [cdkDropListDisabled]="reorderLoading"
+        }
+        <button
+          class="btn btn-outline-primary"
+          [disabled]="uploadLoading || musicFiles.length === 0 || generateAlbumLoading"
+          (click)="uploadLoading || musicFiles.length === 0 || uploadMusic()"
+        >
+          Upload @if (uploadLoading) {
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+          }
+        </button>
+      </div>
+      <div>
+        <button class="btn btn-small btn-primary" [disabled]="generateAlbumLoading" (click)="createAlbum()">
+          Add new album
+        </button>
+        @if (game.musics.length > 0) {
+        <button class="btn btn-small btn-primary" [disabled]="generateAlbumLoading" (click)="generateAlbums()">
+          Generate albums from files metadata
+        </button>
+        }
+        <button class="btn btn-small btn-danger" [disabled]="purgeLoading" (click)="purgeMusics()">Purge musics</button>
+      </div>
+      @if (generateAlbumLoading) {
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      } @else { @for(gameAlbum of game.albums; track gameAlbum) {
+      <div class="example-container">
+        <input
+          class="name-input"
+          #gameAlbumNameInput
+          [(ngModel)]="gameAlbum.name"
+          (keydown.enter)="gameAlbumNameInput.blur()"
+          (blur)="updateAlbumName(gameAlbum)"
+          (focus)="gameAlbumNameInput.select()"
+        />
+        <input
+          #gameAlbumDateInput
+          [(ngModel)]="gameAlbum.date"
+          (keydown.enter)="gameAlbumDateInput.blur()"
+          (blur)="updateAlbumName(gameAlbum)"
+          (focus)="gameAlbumDateInput.select()"
+        />
+        <div class="tw-flex tw-w-[100%]">
+          <div class="tw-w-1/5 pe-4">
+            <div class="tw-w-full tw-aspect-square tw-bg-[#141F2B] tw-relative">
+              <button
+                class="btn btn-small btn-primary tw-absolute tw-bottom-0 tw-right-0"
+                (click)="imageUpload.click()"
               >
-                @for (item of filterByDisk(gameAlbum, disk.number); track item;) {
-                <app-music-row
-                  cdkDrag
-                  [gameMusic]="item"
-                  class="example-box"
-                  (remove)="handleGameMusicDeleted($index, filterByDisk(gameAlbum, disk.number))"
-                >
-                </app-music-row>
-                }
-              </div>
+                Edit image
+              </button>
+              <input
+                #imageUpload
+                type="file"
+                class="form-control-file tw-hidden"
+                (change)="preUploadImage($event, gameAlbum)"
+                accept="image/png, image/jpeg"
+                [ngClass]="{ 'is-invalid': musics.invalid && (musics.dirty || musics.touched) }"
+              />
+              @if (gameAlbum?.cover?.path) {
+              <img [src]="cdnUrl + gameAlbum.cover.path" width="100%" height="100%" alt="album cover" />
               }
-              <button class="btn btn-sm btn-primary" (click)="addDiskToAlbum(gameAlbum)">add Disk</button>
-              <div
-                cdkDropList
-                class="example-list"
-                #gameAlbumDropList="cdkDropList"
-                [cdkDropListData]="gameAlbum.musicsWithNoDisk"
-                (cdkDropListDropped)="drop($event, gameAlbum)"
-                [cdkDropListDisabled]="reorderLoading"
+            </div>
+            <button class="btn btn-danger" (click)="delete(gameAlbum)">Delete album</button>
+          </div>
+          <div class="tw-w-4/5">
+            @for (disk of gameAlbum.disks; track disk) {
+            <h5>Disk {{ disk.number }}</h5>
+            <div
+              cdkDropList
+              class="example-list"
+              [cdkDropListData]="filterByDisk(gameAlbum, disk.number)"
+              #gameAlbumDropList="cdkDropList"
+              (cdkDropListDropped)="drop($event, gameAlbum, disk.number)"
+              [cdkDropListDisabled]="reorderLoading"
+            >
+              @for (item of filterByDisk(gameAlbum, disk.number); track item;) {
+              <app-music-row
+                cdkDrag
+                [gameMusic]="item"
+                class="example-box"
+                (remove)="handleGameMusicDeleted($index, filterByDisk(gameAlbum, disk.number))"
               >
-                @if (gameAlbum.musicsWithNoDisk.length === 0) {
-                <div class="tw-text-center">Drop files with no disks here</div>
-                } @for (item of gameAlbum.musicsWithNoDisk; track item;) {
-                <app-music-row
-                  cdkDrag
-                  [gameMusic]="item"
-                  class="example-box"
-                  (remove)="handleGameMusicDeleted($index, gameAlbum.musicsWithNoDisk)"
-                >
-                </app-music-row>
-                }
-              </div>
+              </app-music-row>
+              }
+            </div>
+            }
+            <button class="btn btn-sm btn-primary" (click)="addDiskToAlbum(gameAlbum)">add Disk</button>
+            <div
+              cdkDropList
+              class="example-list"
+              #gameAlbumDropList="cdkDropList"
+              [cdkDropListData]="gameAlbum.musicsWithNoDisk"
+              (cdkDropListDropped)="drop($event, gameAlbum)"
+              [cdkDropListDisabled]="reorderLoading"
+            >
+              @if (gameAlbum.musicsWithNoDisk.length === 0) {
+              <div class="tw-text-center">Drop files with no disks here</div>
+              } @for (item of gameAlbum.musicsWithNoDisk; track item;) {
+              <app-music-row
+                cdkDrag
+                [gameMusic]="item"
+                class="example-box"
+                (remove)="handleGameMusicDeleted($index, gameAlbum.musicsWithNoDisk)"
+              >
+              </app-music-row>
+              }
             </div>
           </div>
         </div>
-        }
-        <div class="example-container">
-          <h1>Other musics</h1>
-          <div
-            cdkDropList
-            class="example-list tw-w-4/5"
-            #gameAlbumDropList="cdkDropList"
-            [cdkDropListData]="game.musics"
-            (cdkDropListDropped)="drop($event)"
-            [cdkDropListDisabled]="reorderLoading"
+      </div>
+      }
+      <div class="example-container">
+        <h1>Other musics</h1>
+        <div
+          cdkDropList
+          class="example-list tw-w-4/5"
+          #gameAlbumDropList="cdkDropList"
+          [cdkDropListData]="game.musics"
+          (cdkDropListDropped)="drop($event)"
+          [cdkDropListDisabled]="reorderLoading"
+        >
+          @for (gameMusic of game.musics; track gameMusic; let i = $index) {
+          <app-music-row
+            cdkDrag
+            class="example-box"
+            [gameMusic]="gameMusic"
+            (remove)="handleGameMusicDeleted(i, game.musics)"
           >
-            <app-music-row
-              cdkDrag
-              class="example-box"
-              *ngFor="let gameMusic of game.musics; index as i"
-              [gameMusic]="gameMusic"
-              (remove)="handleGameMusicDeleted(i, game.musics)"
-            >
-            </app-music-row>
-          </div>
+          </app-music-row>
+          }
         </div>
-        }
-      </mat-tab>
-      <mat-tab label="Alternative names">
-        <table class="table table-dark table-striped">
-          <thead class="thead-dark">
-            <tr>
-              <th scope="col">Alternative names</th>
-              <th scope="col">Enabled</th>
-            </tr>
-          </thead>
-          <tbody>
-            <ng-container *ngFor="let alternativeName of game.alternativeNames">
-              <tr alternativeNameRow [alternativeName]="alternativeName" [disabled]="!game.enabled"></tr>
-            </ng-container>
-          </tbody>
-        </table>
-      </mat-tab>
-    </mat-tab-group>
-  </div>
-</ng-template>
+      </div>
+      }
+    </mat-tab>
+    <mat-tab label="Alternative names">
+      <table class="table table-dark table-striped">
+        <thead class="thead-dark">
+          <tr>
+            <th scope="col">Alternative names</th>
+            <th scope="col">Enabled</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (alternativeName of game.alternativeNames; track alternativeName) {
+          <tr alternativeNameRow [alternativeName]="alternativeName" [disabled]="!game.enabled"></tr>
+          }
+        </tbody>
+      </table>
+    </mat-tab>
+  </mat-tab-group>
+</div>
+}

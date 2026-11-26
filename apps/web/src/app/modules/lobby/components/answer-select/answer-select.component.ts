@@ -1,4 +1,12 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ChangeDetectionStrategy,
+} from '@angular/core'
 import { debounceTime, firstValueFrom, Observable, of, Subscription } from 'rxjs'
 import { FormControl } from '@angular/forms'
 import { Lobby } from '../../../../shared/models/lobby'
@@ -13,6 +21,7 @@ import { GameAutocompleteResponse } from '../../../../shared/models/game'
 @Component({
   selector: 'app-lobby-answer',
   templateUrl: './answer-select.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {

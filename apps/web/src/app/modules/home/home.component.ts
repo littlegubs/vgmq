@@ -1,6 +1,6 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
-import { User } from 'src/app/shared/models/user'
-import { Lobby } from 'src/app/shared/models/lobby'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
+import { User } from '../../shared/models/user'
+import { Lobby } from '../../shared/models/lobby'
 import { LobbyHttpService } from '../../core/http/lobby.http.service'
 import { MatDialog } from '@angular/material/dialog'
 import { firstValueFrom, Subscription } from 'rxjs'
@@ -11,6 +11,7 @@ import { ProfileHttpService } from '../../core/http/profile.http.service'
 @Component({
   selector: 'app-home',
   templateUrl: './home.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HomeComponent implements OnInit, OnDestroy {

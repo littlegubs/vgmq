@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { Lobby, LobbyStatuses } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { map, Subscription } from 'rxjs'
@@ -9,6 +9,7 @@ import { distinctUntilChanged } from 'rxjs/operators'
 @Component({
   selector: 'app-lobby-audio-player',
   templateUrl: './audio-player.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AudioPlayerComponent implements OnInit, OnDestroy {

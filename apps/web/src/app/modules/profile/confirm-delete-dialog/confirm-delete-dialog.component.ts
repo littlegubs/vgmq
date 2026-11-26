@@ -1,4 +1,4 @@
-import { Component } from '@angular/core'
+import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { MatDialogRef } from '@angular/material/dialog'
 import { ProfileHttpService } from '../../../core/http/profile.http.service'
 import { AuthService } from '../../../core/services/auth.service'
@@ -7,6 +7,7 @@ import { HttpErrorResponse } from '@angular/common/http'
 @Component({
   selector: 'app-confirm-delete-dialog',
   templateUrl: './confirm-delete-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ConfirmDeleteDialogComponent {

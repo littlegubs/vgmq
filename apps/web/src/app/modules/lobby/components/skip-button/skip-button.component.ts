@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { MatIcon } from '@angular/material/icon'
 import { MatProgressSpinner } from '@angular/material/progress-spinner'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
@@ -10,6 +10,7 @@ import { NgClass } from '@angular/common'
 @Component({
   selector: 'app-lobby-skip-button',
   imports: [MatIcon, MatProgressSpinner, NgClass],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './skip-button.component.html',
 })
 export class SkipButtonComponent implements OnInit, OnDestroy {

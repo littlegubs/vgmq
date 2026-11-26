@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit } from '@angular/core'
+import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { FormControl } from '@angular/forms'
 import { AdminGameHttpService } from '../../../../../../../../core/http/admin-game-http.service'
 import { GameToMusic } from '../../../../../../../../shared/models/game-to-music'
@@ -7,6 +7,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 @Component({
   selector: 'app-link-dialog',
   templateUrl: './link-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class LinkDialogComponent implements OnInit {

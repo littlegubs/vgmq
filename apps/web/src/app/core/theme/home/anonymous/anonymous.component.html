@@ -17,8 +17,11 @@
       <h4 class="!tw-text-6xl md:!tw-text-7xl tw-text-center">VIDEO GAME</h4>
       <h4 class="!tw-text-6xl md:!tw-text-7xl tw-text-center">MUSIC QUIZ</h4>
     </div>
-    <router-outlet *ngIf="router.url !== '/'"></router-outlet>
-    <app-login *ngIf="router.url === '/'"></app-login>
+    @if (router.url !== '/') {
+    <router-outlet></router-outlet>
+    } @if (router.url === '/') {
+    <app-login></app-login>
+    }
   </section>
   <section
     id="what-is"

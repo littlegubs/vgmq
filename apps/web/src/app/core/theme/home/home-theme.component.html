@@ -1,3 +1,7 @@
-<app-maintenance *ngIf="isInMaintenance"></app-maintenance>
-<app-logged-in *ngIf="!isInMaintenance && loggedIn"></app-logged-in>
-<app-anonymous *ngIf="!isInMaintenance && !loggedIn"></app-anonymous>
+@if (isInMaintenance) {
+<app-maintenance></app-maintenance>
+} @if (!isInMaintenance && loggedIn) {
+<app-logged-in></app-logged-in>
+} @if (!isInMaintenance && !loggedIn) {
+<app-anonymous></app-anonymous>
+}

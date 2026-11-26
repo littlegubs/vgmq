@@ -1,17 +1,18 @@
 <small class="d-inline">
-  <ng-container *ngIf="loading; else deleteIcon">
-    <div class="spinner-border text-primary spinner-border-sm" role="status">
-      <span class="sr-only">Loading...</span>
-    </div>
-  </ng-container>
-  <ng-template #deleteIcon>
-    <i class="me-2 fa-solid fa-times text-danger" (click)="delete()"></i>
-  </ng-template>
+  @if (loading) {
+  <div class="spinner-border text-primary spinner-border-sm" role="status">
+    <span class="sr-only">Loading...</span>
+  </div>
+  } @else {
+  <i class="me-2 fa-solid fa-times text-danger" (click)="delete()"></i>
+  }
   <a [routerLink]="['/admin/games/', derivedGameToMusic.game.slug]" target="_blank">
     {{ derivedGameToMusic.game.name }}
   </a>
-  <span *ngIf="gameMusic.title !== derivedGameToMusic.title || gameMusic.artist !== derivedGameToMusic.artist">
+  @if (gameMusic.title !== derivedGameToMusic.title || gameMusic.artist !== derivedGameToMusic.artist) {
+  <span>
     as
     <span class="text-primary">{{ derivedGameToMusic.title }} - {{ derivedGameToMusic.artist }}</span></span
   >
+  }
 </small>

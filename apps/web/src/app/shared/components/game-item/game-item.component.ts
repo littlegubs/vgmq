@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Optional, Output } from '@angular/core'
+import { Component, EventEmitter, Input, OnInit, Optional, Output, ChangeDetectionStrategy } from '@angular/core'
 import { Game } from '../../models/game'
 import { ParentComponent } from '../../interfaces/parent.interface'
 import { GameHttpService } from '../../../core/http/game-http.service'
@@ -7,6 +7,7 @@ import { AuthService } from '../../../core/services/auth.service'
 @Component({
   selector: 'app-game-item',
   templateUrl: './game-item.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class GameItemComponent implements OnInit {

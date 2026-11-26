@@ -3,9 +3,10 @@
     <i class="fa-solid fa-question-circle ms-auto" [mdbTooltip]="scoreExplanation()" [html]="true" placement="top"></i>
   </div>
   <div class="pb-4 pt-2 px-4">
-    <ng-container *ngFor="let user of users; let i = index">
-      <app-lobby-score-row *ngIf="i <= 2" [user]="user"></app-lobby-score-row>
-      <app-lobby-score-row *ngIf="i === 3" [user]="getMeIndex() <= 3 ? user : getMe()"></app-lobby-score-row>
-    </ng-container>
+    @for (user of users; track user; let i = $index) { @if (i <= 2) {
+    <app-lobby-score-row [user]="user"></app-lobby-score-row>
+    } @if (i === 3) {
+    <app-lobby-score-row [user]="getMeIndex() <= 3 ? user : getMe()"></app-lobby-score-row>
+    } }
   </div>
 </div>

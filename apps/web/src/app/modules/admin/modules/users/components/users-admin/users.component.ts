@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { UsersHttpService } from '../../../../../../core/http/admin/users-http.service'
 import { GraphData } from '../../../../../../shared/models/user'
 import { Subscription } from 'rxjs'
@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs'
 @Component({
   selector: 'app-users',
   templateUrl: './users.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class UsersAdminComponent implements OnInit, OnDestroy {

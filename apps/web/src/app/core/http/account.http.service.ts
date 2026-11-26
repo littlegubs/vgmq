@@ -12,9 +12,9 @@ export class AccountHttpService {
 
   constructor(private http: HttpClient) {}
 
-  updateGameList(IGDBUsername: string): Observable<{}> {
+  updateGameList(IGDBUsername: string): Observable<unknown> {
     return this.http
-      .post<{}>(`${this.apiEndpoint}/update-game-list`, { IGDBUsername })
+      .post<unknown>(`${this.apiEndpoint}/update-game-list`, { IGDBUsername })
       .pipe(
         catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
       )

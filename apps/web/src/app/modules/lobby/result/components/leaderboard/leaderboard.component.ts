@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostBinding, OnInit, Output } from '@angular/core'
+import { Component, EventEmitter, HostBinding, OnInit, Output, ChangeDetectionStrategy } from '@angular/core'
 import { animate, state, style, transition, trigger } from '@angular/animations'
 import { LobbyUser } from '../../../../../shared/models/lobby-user'
 import { filter, firstValueFrom } from 'rxjs'
@@ -8,6 +8,7 @@ import { LobbyStore } from '../../../../../core/store/lobby.store'
   selector: 'app-result-leaderboard',
   imports: [],
   templateUrl: './leaderboard.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   animations: [
     trigger('fadeOut', [
       state(

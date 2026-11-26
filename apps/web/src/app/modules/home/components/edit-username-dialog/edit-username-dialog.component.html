@@ -11,12 +11,15 @@
     placeholder="Username"
     [ngClass]="{ 'is-invalid': usernameControl.invalid && (usernameControl.dirty || usernameControl.touched) }"
   />
-  <div *ngIf="usernameControl.errors" class="invalid-feedback">
-    <ng-container *ngIf="usernameControl.errors.serverError">
-      {{ usernameControl.errors.serverError }}
-    </ng-container>
+  @if (usernameControl.errors) {
+  <div class="invalid-feedback">
+    @if (usernameControl.errors.serverError) {
+    {{ usernameControl.errors.serverError }}
+    }
   </div>
-  <p *ngIf="errorMessage" class="text-danger">{{ errorMessage }}</p>
+  } @if (errorMessage) {
+  <p class="text-danger">{{ errorMessage }}</p>
+  }
   <mat-dialog-actions>
     <button
       class="btn btn-outline-primary tw-mt-4 tw-me-4"
@@ -24,7 +27,9 @@
       [ngClass]="{ disabled: loading }"
       (click)="loading || keepUsername()"
     >
-      Keep it<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" *ngIf="loading"></span>
+      Keep it@if (loading) {
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      }
     </button>
     <button
       class="btn btn-primary tw-mt-4"
@@ -32,12 +37,9 @@
       [ngClass]="{ disabled: username === usernameControl.value || usernameControl.invalid || loading }"
       (click)="username === usernameControl.value || usernameControl.invalid || loading || submitUpdateUsername()"
     >
-      Edit username<span
-        class="spinner-border spinner-border-sm"
-        role="status"
-        aria-hidden="true"
-        *ngIf="loading"
-      ></span>
+      Edit username@if (loading) {
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      }
     </button>
   </mat-dialog-actions>
 </div>

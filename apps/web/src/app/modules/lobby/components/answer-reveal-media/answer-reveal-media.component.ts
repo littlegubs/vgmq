@@ -1,4 +1,12 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, QueryList, ViewChildren } from '@angular/core'
+import {
+  AfterViewInit,
+  Component,
+  OnDestroy,
+  OnInit,
+  QueryList,
+  ViewChildren,
+  ChangeDetectionStrategy,
+} from '@angular/core'
 import { Subscription } from 'rxjs'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LocalStorageHelper } from '../../../../core/helpers/local-storage-helper'
@@ -8,6 +16,7 @@ import { YouTubePlayer } from '@angular/youtube-player'
 @Component({
   selector: 'app-answer-reveal-media',
   templateUrl: './answer-reveal-media.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AnswerRevealMediaComponent implements OnInit, OnDestroy, AfterViewInit {

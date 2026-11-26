@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core'
 import { HttpClient } from '@angular/common/http'
+import { Observable } from 'rxjs'
 import { environment } from '../../../environments/environment'
 
 @Injectable({
@@ -10,7 +11,7 @@ export class LobbyMusicHttpService {
 
   constructor(private http: HttpClient) {}
 
-  get(id: string) {
+  get(id: string): Observable<Blob> {
     return this.http.get(`${this.apiEndpoint}/lobby-music/${id}`, {
       responseType: 'blob',
     })

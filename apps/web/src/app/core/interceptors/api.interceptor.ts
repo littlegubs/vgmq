@@ -12,7 +12,7 @@ export class ApiInterceptor implements HttpInterceptor {
   intercept(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
     return next.handle(this.addAuthenticationToken(request)).pipe(
       catchError((error: HttpErrorResponse) => {
-        if (error && error.status === 401) {
+        if (error?.status === 401) {
           if (new RegExp(`^${environment.apiEndpoint}(?!/auth(?!/logout))`).test(request.url)) {
             return this.authService.refreshToken().pipe(
               switchMap(() => {

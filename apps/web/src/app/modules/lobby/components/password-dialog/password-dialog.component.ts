@@ -1,4 +1,4 @@
-import { Component, Inject, OnDestroy, OnInit } from '@angular/core'
+import { Component, Inject, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { LobbyService } from '../../../../core/services/lobby.service'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
@@ -10,6 +10,7 @@ import { Subscription } from 'rxjs'
 @Component({
   selector: 'app-lobby-password-dialog',
   templateUrl: './password-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class PasswordDialogComponent implements OnInit, OnDestroy {

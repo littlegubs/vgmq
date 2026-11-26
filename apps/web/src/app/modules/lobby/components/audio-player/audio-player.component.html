@@ -9,9 +9,13 @@
   </div>
   <mat-menu #menu="matMenu" xPosition="before">
     <button mat-menu-item mdbTooltip="Answer reveal media type">
-      <mat-icon *ngIf="!mediaTypeOnReveal">block</mat-icon>
-      <mat-icon *ngIf="mediaTypeOnReveal === 1">image</mat-icon>
-      <mat-icon *ngIf="mediaTypeOnReveal === 2">movie</mat-icon>
+      @if (!mediaTypeOnReveal) {
+      <mat-icon>block</mat-icon>
+      } @if (mediaTypeOnReveal === 1) {
+      <mat-icon>image</mat-icon>
+      } @if (mediaTypeOnReveal === 2) {
+      <mat-icon>movie</mat-icon>
+      }
       <mat-slider [min]="0" [max]="2" [step]="1" color="primary" (click)="$event.stopPropagation()">
         <input matSliderThumb [value]="getDefaultMediaTypeOnReveal()" (valueChange)="updateMediaTypeOnReveal($event)" />
       </mat-slider>

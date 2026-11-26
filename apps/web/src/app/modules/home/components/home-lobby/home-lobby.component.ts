@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core'
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core'
 import { Lobby } from '../../../../shared/models/lobby'
 import { PasswordDialogComponent } from '../../../lobby/components/password-dialog/password-dialog.component'
 import { Router } from '@angular/router'
@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog'
 @Component({
   selector: 'app-home-lobby',
   templateUrl: './home-lobby.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HomeLobbyComponent {

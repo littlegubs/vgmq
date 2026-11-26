@@ -1,17 +1,18 @@
-import { Component } from '@angular/core'
+import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { MatDialogActions, MatDialogRef } from '@angular/material/dialog'
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
 import { HttpErrorResponse } from '@angular/common/http'
 import { ProfileHttpService } from '../../../../core/http/profile.http.service'
 import { MatSnackBar } from '@angular/material/snack-bar'
-import { NgClass, NgIf } from '@angular/common'
+import { NgClass } from '@angular/common'
 import { AuthService } from '../../../../core/services/auth.service'
 
 @Component({
   selector: 'app-edit-username-dialog',
   templateUrl: './edit-username-dialog.component.html',
-  imports: [ReactiveFormsModule, NgClass, NgIf, MatDialogActions],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [ReactiveFormsModule, NgClass, MatDialogActions],
 })
 export class EditUsernameDialogComponent {
   errorMessage = ''

@@ -1,12 +1,11 @@
 import { NgModule } from '@angular/core'
-import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
+import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http'
 import { ApiInterceptor } from './core/interceptors/api.interceptor'
 import { BrowserModule } from '@angular/platform-browser'
 import { AppRoutingModule } from './app-routing.module'
 import { AppComponent } from './app.component'
 import { HeaderComponent } from './core/header/header.component'
 import { HomeThemeComponent } from './core/theme/home/home-theme.component'
-import { BrowserAnimationsModule } from '@angular/platform-browser/animations'
 import { SocketIoModule } from 'ngx-socket-io'
 import { LobbySocket } from './core/socket/lobby.socket'
 import { MdbCollapseModule } from 'mdb-angular-ui-kit/collapse'
@@ -25,7 +24,6 @@ import { MaintenanceComponent } from './core/theme/home/maintenance/maintenance.
   imports: [
     BrowserModule,
     AppRoutingModule,
-    BrowserAnimationsModule,
     SocketIoModule,
     MdbCollapseModule,
     HomeModule,
@@ -42,7 +40,7 @@ import { MaintenanceComponent } from './core/theme/home/maintenance/maintenance.
     LobbySocket,
     LobbyListSocket,
     provideAnimationsAsync(),
-    provideHttpClient(withInterceptorsFromDi()),
+    provideHttpClient(withXhr(), withInterceptorsFromDi()),
   ],
 })
 export class AppModule {}

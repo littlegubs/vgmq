@@ -1,4 +1,4 @@
-import { Component } from '@angular/core'
+import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { MatDialogRef } from '@angular/material/dialog'
 import { FormControl, Validators } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
@@ -10,6 +10,7 @@ import { AuthService } from '../../../../../core/services/auth.service'
 @Component({
   selector: 'app-import-game-dialog',
   templateUrl: './import-game-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ImportGameDialogComponent {

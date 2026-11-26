@@ -17,9 +17,11 @@
         <mat-expansion-panel-header>
           <mat-panel-title>Graph</mat-panel-title>
         </mat-expansion-panel-header>
-        <div *ngIf="graphData">
+        @if (graphData) {
+        <div>
           <app-users-graph [graphData]="graphData"></app-users-graph>
         </div>
+        }
       </mat-expansion-panel>
     </mat-accordion>
   </div>

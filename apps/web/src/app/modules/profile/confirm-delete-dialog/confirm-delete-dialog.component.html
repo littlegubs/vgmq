@@ -12,5 +12,7 @@
     </button>
     <button (click)="close()" class="tw-ml-4 btn btn-outline-primary">Cancel</button>
   </div>
-  <p class="text-danger tw-text-center" *ngIf="errorMessage">{{ errorMessage }}</p>
+  @if (errorMessage) {
+  <p class="text-danger tw-text-center">{{ errorMessage }}</p>
+  }
 </div>

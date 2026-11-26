@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core'
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { Lobby } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Subscription } from 'rxjs'
@@ -8,6 +8,7 @@ import { LobbySocket } from '../../../../core/socket/lobby.socket'
 @Component({
   selector: 'app-lobby-information',
   templateUrl: './information.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class InformationComponent implements OnInit {
@@ -33,7 +34,7 @@ export class InformationComponent implements OnInit {
     this.subscriptions.forEach((sb) => sb.unsubscribe())
   }
 
-  restart() {
+  restart(): void {
     this.socket.emit('restart')
   }
 }
