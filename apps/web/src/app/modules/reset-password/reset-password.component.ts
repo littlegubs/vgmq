@@ -1,9 +1,9 @@
-import { AfterViewInit, Component, OnDestroy } from '@angular/core'
+import { AfterViewInit, Component, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
 import { FormBuilder, FormGroup, Validators } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
 import { finalize } from 'rxjs/operators'
 import { MatSnackBar } from '@angular/material/snack-bar'
-import { environment } from 'src/environments/environment'
+import { environment } from '../../../environments/environment'
 import { AuthHttpService } from '../../core/http/auth.http.service'
 import { AuthService } from '../../core/services/auth.service'
 import { ApiErrorInterface } from '../../shared/models/api-error.interface'
@@ -13,6 +13,7 @@ import { Subscription } from 'rxjs'
 @Component({
   selector: 'app-reset-password',
   templateUrl: './reset-password.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ResetPasswordComponent implements AfterViewInit, OnDestroy {
@@ -42,7 +43,7 @@ export class ResetPasswordComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.recaptchaService.render()
+    void this.recaptchaService.render()
   }
 
   ngOnDestroy(): void {

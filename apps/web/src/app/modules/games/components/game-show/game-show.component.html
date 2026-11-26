@@ -1,66 +1,72 @@
-<div *ngIf="!loading; else skeleton" class="tw-bg-newBlack p-4" [ngStyle]="getGradientBackground()">
+@if (!loading) {
+<div class="tw-bg-newBlack p-4" [ngStyle]="getGradientBackground()">
   <div class="row justify-content-between">
     <div class="tw-flex tw-justify-center">
       <h1>{{ game.name }}</h1>
     </div>
     <div class="col text-end">
       <a [href]="game.url" class="btn text-white tw-mr-2" target="_blank" style="background-color: #9147ff">IGDB</a>
-      <a *ngIf="isAdmin" [routerLink]="['/admin/games/', game.slug]" class="btn btn-primary" target="_blank">admin</a>
+      @if (isAdmin) {
+      <a [routerLink]="['/admin/games/', game.slug]" class="btn btn-primary" target="_blank">admin</a>
+      }
     </div>
   </div>
   <h4 class="tw-flex tw-justify-center">
+    @for (platform of game.platforms; track platform) {
     <span
-      *ngFor="let platform of game.platforms"
       class="badge text-white tw-mx-1"
       [ngStyle]="{ 'background-color': game.cover ? game.cover.colorPalette.backgroundColorHex : 'black' }"
       >{{ platform.abbreviation }}</span
     >
+    }
   </h4>
   <div class="tw-flex tw-flex-wrap tw-gap-1">
     <div class="tw-w-[calc((100%-0.25rem)/2)] md:tw-w-[calc((100%-0.75rem)/4)]">
       <h2>Alternative names</h2>
-      @if (getEnabledAlternativeNames().length > 0) {
-      <div class="alternative-name" *ngFor="let alternativeName of getEnabledAlternativeNames()">
+      @if (getEnabledAlternativeNames().length > 0) { @for (alternativeName of getEnabledAlternativeNames(); track
+      alternativeName) {
+      <div class="alternative-name">
         {{ alternativeName.name }}
       </div>
-      } @else { - }
+      } } @else { - }
     </div>
     <div class="tw-w-[calc((100%-0.25rem)/2)] md:tw-w-[calc((100%-0.75rem)/4)]">
       <h2>Series</h2>
-      @if (game.collections.length > 0) {
-      <div class="alternative-name" *ngFor="let collection of game.collections">
+      @if (game.collections.length > 0) { @for (collection of game.collections; track collection) {
+      <div class="alternative-name">
         {{ collection.name }}
       </div>
-      } @else { - }
+      } } @else { - }
     </div>
     <div class="tw-w-[calc((100%-0.25rem)/2)] md:tw-w-[calc((100%-0.75rem)/4)]">
       <h2>Genres</h2>
-      @if (game.genres.length > 0) {
-      <div class="alternative-name" *ngFor="let genre of game.genres">
+      @if (game.genres.length > 0) { @for (genre of game.genres; track genre) {
+      <div class="alternative-name">
         {{ genre.name }}
       </div>
-      } @else { - }
+      } } @else { - }
     </div>
     <div class="tw-w-[calc((100%-0.25rem)/2)] md:tw-w-[calc((100%-0.75rem)/4)]">
       <h2>Themes</h2>
-      @if (game.themes.length > 0) {
-      <div class="alternative-name" *ngFor="let theme of game.themes">
+      @if (game.themes.length > 0) { @for (theme of game.themes; track theme) {
+      <div class="alternative-name">
         {{ theme.name }}
       </div>
-      } @else { - }
+      } } @else { - }
     </div>
   </div>
-
-  <div
-    *ngIf="game.albums.length > 0 || game.musics.length > 0"
-    class="tw-flex tw-items-center tw-flex-col tw-max-h-[80vh] tw-overflow-y-scroll"
-  >
-    <app-game-album class="tw-w-full" *ngFor="let album of game.albums" [album]="album"></app-game-album>
-    <app-game-album class="tw-w-full" *ngIf="game.musics.length > 0" [gameToMusics]="game.musics"></app-game-album>
+  @if (game.albums.length > 0 || game.musics.length > 0) {
+  <div class="tw-flex tw-items-center tw-flex-col tw-max-h-[80vh] tw-overflow-y-scroll">
+    @for (album of game.albums; track album) {
+    <app-game-album class="tw-w-full" [album]="album"></app-game-album>
+    } @if (game.musics.length > 0) {
+    <app-game-album class="tw-w-full" [gameToMusics]="game.musics"></app-game-album>
+    }
   </div>
+  }
 </div>
-<ng-template #skeleton>
-  <div class="col-md-12 bg-dark p-4">
-    <h1 class="placeholder col-md-2"></h1>
-  </div>
-</ng-template>
+} @else {
+<div class="col-md-12 bg-dark p-4">
+  <h1 class="placeholder col-md-2"></h1>
+</div>
+}

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { Subscription } from 'rxjs'
 import { LobbyStatuses } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
@@ -9,6 +9,7 @@ import { LobbyUser } from '../../../../shared/models/lobby-user'
 @Component({
   selector: 'app-lobby-answer-reveal',
   templateUrl: './answer-reveal.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class AnswerRevealComponent implements OnInit, OnDestroy {

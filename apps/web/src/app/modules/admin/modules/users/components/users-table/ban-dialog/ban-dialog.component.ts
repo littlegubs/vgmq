@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core'
+import { Component, Inject, ChangeDetectionStrategy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { UserFromAdmin } from '../../../../../../../shared/models/user'
 import { FormControl, Validators } from '@angular/forms'
@@ -9,6 +9,7 @@ import { ApiErrorInterface } from '../../../../../../../shared/models/api-error.
 @Component({
   selector: 'app-ban-dialog',
   templateUrl: './ban-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class BanDialogComponent {

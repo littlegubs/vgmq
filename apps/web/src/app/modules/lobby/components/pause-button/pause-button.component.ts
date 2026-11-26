@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { MatIcon } from '@angular/material/icon'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
 import { LobbyStore } from '../../../../core/store/lobby.store'
@@ -7,6 +7,7 @@ import { Subscription } from 'rxjs'
 @Component({
   selector: 'app-lobby-pause-button',
   imports: [MatIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './pause-button.component.html',
 })
 export class PauseButtonComponent implements OnInit, OnDestroy {

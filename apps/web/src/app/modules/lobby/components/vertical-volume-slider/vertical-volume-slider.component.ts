@@ -1,8 +1,9 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core'
+import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from '@angular/core'
 
 @Component({
   selector: 'app-lobby-vertical-volume-slider',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './vertical-volume-slider.component.html',
 })
 export class VerticalVolumeSliderComponent {

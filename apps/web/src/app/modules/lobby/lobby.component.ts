@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyHttpService } from '../../core/http/lobby.http.service'
 import { ActivatedRoute, Router } from '@angular/router'
 import { Lobby, LobbyStatuses, Message } from '../../shared/models/lobby'
@@ -16,6 +16,7 @@ import { LobbyMusic } from '../../shared/models/lobby-music'
 @Component({
   selector: 'app-lobby',
   templateUrl: './lobby.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class LobbyComponent implements OnInit, OnDestroy {

@@ -1,6 +1,6 @@
+@if (mediaTypeOnReveal === 2 && lobbyMusic?.video) {
 <youtube-player
   #youtubePlayer
-  *ngIf="mediaTypeOnReveal === 2 && lobbyMusic?.video"
   class="game-reveal-video-media"
   [videoId]="lobbyMusic.video.videoId"
   suggestedQuality="default"
@@ -8,16 +8,11 @@
   [disablePlaceholder]="true"
 >
 </youtube-player>
-<div
-  class="d-flex"
-  *ngIf="
-    (mediaTypeOnReveal === 1 || (mediaTypeOnReveal === 2 && !lobbyMusic?.video)) &&
-    lobbyMusic &&
-    lobbyMusic.screenshots.length > 0
-  "
->
+} @if ( (mediaTypeOnReveal === 1 || (mediaTypeOnReveal === 2 && !lobbyMusic?.video)) && lobbyMusic &&
+lobbyMusic.screenshots.length > 0 ) {
+<div class="d-flex">
+  @for (screenshot of lobbyMusic.screenshots; track screenshot; let i = $index) {
   <img
-    *ngFor="let screenshot of lobbyMusic.screenshots; let i = index"
     class="game-reveal-picture-media"
     [ngStyle]="{
       opacity: currentScreenshotIndex === i ? 1 : 0
@@ -25,4 +20,6 @@
     [src]="'https://images.igdb.com/igdb/image/upload/t_1080p/' + screenshot.imageId + '.jpg'"
     alt="screenshot"
   />
+  }
 </div>
+}

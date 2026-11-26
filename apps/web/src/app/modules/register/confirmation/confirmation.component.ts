@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core'
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { finalize } from 'rxjs/operators'
 import { HttpErrorResponse } from '@angular/common/http'
 import { AuthHttpService } from '../../../core/http/auth.http.service'
@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar'
 @Component({
   selector: 'app-confirmation',
   templateUrl: './confirmation.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class ConfirmationComponent implements OnInit {

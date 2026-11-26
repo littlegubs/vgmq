@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core'
+import { ChangeDetectorRef, Component, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { UserStore } from '../../store/user.store'
 import { AuthService } from '../../services/auth.service'
 import { AuthHttpService } from '../../http/auth.http.service'
@@ -7,6 +7,7 @@ import { retry, timer } from 'rxjs'
 @Component({
   selector: 'app-home-theme',
   templateUrl: './home-theme.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HomeThemeComponent implements OnInit {

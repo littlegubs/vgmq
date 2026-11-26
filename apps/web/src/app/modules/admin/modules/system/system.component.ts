@@ -1,4 +1,4 @@
-import { Component } from '@angular/core'
+import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { SystemHttpService } from '../../../../core/http/admin/system-http.service'
 import { finalize } from 'rxjs/operators'
 import { FormControl } from '@angular/forms'
@@ -7,6 +7,7 @@ import { LobbyHttpService } from '../../../../core/http/lobby.http.service'
 @Component({
   selector: 'app-system',
   templateUrl: './system.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class SystemComponent {

@@ -1,10 +1,11 @@
-import { Component, ElementRef, HostListener, ViewChild } from '@angular/core'
+import { Component, ElementRef, HostListener, ViewChild, ChangeDetectionStrategy } from '@angular/core'
 import { AuthService } from '../services/auth.service'
 import { AuthHttpService } from '../http/auth.http.service'
 
 @Component({
   selector: 'app-header',
   templateUrl: './header.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HeaderComponent {

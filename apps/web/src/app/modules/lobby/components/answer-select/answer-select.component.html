@@ -17,11 +17,8 @@
       [matAutocomplete]="auto"
     />
     <mat-autocomplete #auto="matAutocomplete" (optionSelected)="submit()">
-      <mat-option
-        [ngClass]="{ '!tw-text-blue-400': option.type === 'collection_name' }"
-        *ngFor="let option of gameNames | async | slice : 0 : 30"
-        [value]="option.name"
-      >
+      @for (option of gameNames | async | slice : 0 : 30; track option) {
+      <mat-option [ngClass]="{ '!tw-text-blue-400': option.type === 'collection_name' }" [value]="option.name">
         @if (option.highlight) {
         <span>{{ option.highlight[0] }}</span>
         <span class="highlighted">{{ option.highlight[1] }}</span>
@@ -30,6 +27,7 @@
         <span>{{ option.name }}</span>
         }
       </mat-option>
+      }
     </mat-autocomplete>
   </mat-form-field>
 </form>

@@ -35,7 +35,6 @@ import { MatProgressBarModule } from '@angular/material/progress-bar'
 import { YouTubePlayerModule } from '@angular/youtube-player'
 import { MatMenuModule } from '@angular/material/menu'
 import { AnswerRevealMediaComponent } from './components/answer-reveal-media/answer-reveal-media.component'
-import { MdbCarouselModule } from 'mdb-angular-ui-kit/carousel'
 import { VisualizerComponent } from './components/visualizer/visualizer.component'
 import { ResultComponent } from './result/result.component'
 import { SkipButtonComponent } from './components/skip-button/skip-button.component'
@@ -89,7 +88,6 @@ const routes: Routes = [
     MatProgressBarModule,
     YouTubePlayerModule,
     MatMenuModule,
-    MdbCarouselModule,
     ResultComponent,
     SkipButtonComponent,
     VerticalVolumeSliderComponent,

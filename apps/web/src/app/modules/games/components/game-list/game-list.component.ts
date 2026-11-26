@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit } from '@angular/core'
+import { Component, HostListener, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { debounceTime } from 'rxjs'
 import { finalize } from 'rxjs/operators'
 import { Game, GameSearchSortBy } from '../../../../shared/models/game'
@@ -12,6 +12,7 @@ import { AuthService } from '../../../../core/services/auth.service'
 @Component({
   selector: 'app-game-list',
   templateUrl: './game-list.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class GameListComponent implements OnInit {
@@ -114,12 +115,12 @@ export class GameListComponent implements OnInit {
     return this.getRow(i, maxPerRow) === Math.floor(this.selectedGameIndex / maxPerRow)
   }
 
-  @HostListener('window:scroll', ['$event'])
+  @HostListener('window:scroll')
   onScroll(): void {
     this.checkScroll()
   }
 
-  @HostListener('window:resize', ['$event'])
+  @HostListener('window:resize')
   onResize(): void {
     this.innerWidth = window.innerWidth
   }

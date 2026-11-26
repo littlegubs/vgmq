@@ -1,13 +1,14 @@
-import { Component, Input } from '@angular/core'
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core'
 import { GameToMusic, GameToMusicType } from '../../../../../shared/models/game-to-music'
 import { DateTime } from 'luxon'
 import { GameAlbum } from '../../../../../shared/models/game-album'
-import { DatePipe, DecimalPipe, NgForOf, NgIf } from '@angular/common'
+import { DatePipe, DecimalPipe } from '@angular/common'
 import { environment } from '../../../../../../environments/environment'
 
 @Component({
   selector: 'app-game-album',
-  imports: [DatePipe, DecimalPipe, NgForOf, NgIf],
+  imports: [DatePipe, DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './game-album.component.html',
 })
 export class GameAlbumComponent {

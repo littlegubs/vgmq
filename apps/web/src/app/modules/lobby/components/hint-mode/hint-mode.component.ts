@@ -1,4 +1,13 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren } from '@angular/core'
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  QueryList,
+  ViewChildren,
+  ChangeDetectionStrategy,
+} from '@angular/core'
 import { Subscription } from 'rxjs'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
@@ -8,6 +17,7 @@ import { LobbyUserRoles } from '../../../../shared/models/lobby-user'
 @Component({
   selector: 'app-hint-mode',
   templateUrl: './hint-mode.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class HintModeComponent implements OnInit, AfterViewInit, OnDestroy {

@@ -1,7 +1,7 @@
 <div [ngClass]="{ row: showPlayButton() }">
-  <ng-container *ngIf="showPlayButton()">
-    <button class="btn btn-primary col-md-6" type="button" (click)="play()">Play</button>
-  </ng-container>
+  @if (showPlayButton()) {
+  <button class="btn btn-primary col-md-6" type="button" (click)="play()">Play</button>
+  }
   <button
     type="button"
     class="btn btn-outline-primary"

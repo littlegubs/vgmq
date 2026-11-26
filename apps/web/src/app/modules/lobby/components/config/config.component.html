@@ -16,9 +16,9 @@
             class="form-control !tw-bg-grey tw-rounded-md placeholder:tw-text-light-grey tw-h-[50px] tw-w-[200px]"
             placeholder="Lobby name"
           />
-          <span *ngIf="lobbyForm.controls.name.getError('harmful')" class="tw-text-xs text-danger">
-            Harmful lobby name
-          </span>
+          @if (lobbyForm.controls.name.getError('harmful')) {
+          <span class="tw-text-xs text-danger"> Harmful lobby name </span>
+          }
         </div>
         <div class="tw-flex">
           <div class="tw-flex tw-flex-col tw-items-start md:tw-items-center tw-gap-2">
@@ -115,15 +115,12 @@
               >Hard</mat-checkbox
             >
           </section>
-          <mat-checkbox
-            *ngIf="!hideContribution()"
-            class="mx-3"
-            color="primary"
-            formControlName="allowContributeToMissingData"
-          >
+          @if (!hideContribution()) {
+          <mat-checkbox class="mx-3" color="primary" formControlName="allowContributeToMissingData">
             Contribute to improving the database
             <i class="fa-solid fa-question-circle" [mdbTooltip]="accuracyText()" [html]="true" placement="bottom"></i>
           </mat-checkbox>
+          }
           <div>
             <h3>
               Hint Button
@@ -246,8 +243,9 @@
                     (optionSelected)="addCollectionFilter($event)"
                     [displayWith]="formatFilter"
                   >
-                    <mat-option *ngFor="let option of collections | async" [value]="option" [innerHTML]="option.name">
-                    </mat-option>
+                    @for (option of collections | async; track option) {
+                    <mat-option [value]="option" [innerHTML]="option.name"> </mat-option>
+                    }
                   </mat-autocomplete>
                 </mat-form-field>
                 <div class="tw-flex flex-column" formArrayName="collectionFilters">
@@ -289,8 +287,9 @@
                     (optionSelected)="addGenreFilter($event)"
                     [displayWith]="formatFilter"
                   >
-                    <mat-option *ngFor="let option of genres | async" [value]="option" [innerHTML]="option.name">
-                    </mat-option>
+                    @for (option of genres | async; track option) {
+                    <mat-option [value]="option" [innerHTML]="option.name"> </mat-option>
+                    }
                   </mat-autocomplete>
                 </mat-form-field>
                 <div class="tw-flex flex-column" formArrayName="genreFilters">
@@ -332,8 +331,9 @@
                     (optionSelected)="addThemeFilter($event)"
                     [displayWith]="formatFilter"
                   >
-                    <mat-option *ngFor="let option of themes | async" [value]="option" [innerHTML]="option.name">
-                    </mat-option>
+                    @for (option of themes | async; track option) {
+                    <mat-option [value]="option" [innerHTML]="option.name"> </mat-option>
+                    }
                   </mat-autocomplete>
                 </mat-form-field>
                 <div class="tw-flex flex-column" formArrayName="themeFilters">
@@ -360,35 +360,31 @@
           </div>
         </div>
       </div>
-      <div *ngIf="!lobby" class="row justify-content-end mt-2">
+      @if (!lobby) {
+      <div class="row justify-content-end mt-2">
         <div class="col-md-2">
           <button class="btn btn-primary w-100" type="submit">
-            Create
-            <span
-              class="spinner-border spinner-border-sm"
-              type="button"
-              role="status"
-              aria-hidden="true"
-              *ngIf="submitLoading"
-            ></span>
+            Create @if (submitLoading) {
+            <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+            }
           </button>
         </div>
       </div>
+      }
     </div>
-    <div *ngIf="lobby" class="row justify-content-end mt-2">
+    @if (lobby) {
+    <div class="row justify-content-end mt-2">
       <div class="col-md-2">
-        <button *ngIf="userCanEdit" class="btn btn-primary w-100" type="submit">
-          Save
-          <span
-            class="spinner-border spinner-border-sm"
-            type="button"
-            role="status"
-            aria-hidden="true"
-            *ngIf="submitLoading"
-          ></span>
+        @if (userCanEdit) {
+        <button class="btn btn-primary w-100" type="submit">
+          Save @if (submitLoading) {
+          <span class="spinner-border spinner-border-sm" type="button" role="status" aria-hidden="true"></span>
+          }
         </button>
+        }
       </div>
     </div>
+    }
   </form>
   }
 </div>

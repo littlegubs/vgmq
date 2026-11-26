@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core'
+import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { Game } from '../../../../shared/models/game'
 import { GameHttpService } from '../../../../core/http/game-http.service'
 import { GameToMusicType } from '../../../../shared/models/game-to-music'
@@ -9,6 +9,7 @@ import { AuthService } from '../../../../core/services/auth.service'
 @Component({
   selector: 'app-game-show',
   templateUrl: './game-show.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class GameShowComponent implements OnInit {

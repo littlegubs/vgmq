@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core'
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { OAuthHttpService } from '../../../core/http/oauth.http.service'
 import { ActivatedRoute, Router } from '@angular/router'
 import { finalize } from 'rxjs/operators'
@@ -6,6 +6,7 @@ import { finalize } from 'rxjs/operators'
 @Component({
   selector: 'app-oauth-patreon',
   imports: [],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './patreon.component.html',
 })
 export class PatreonComponent implements OnInit {

@@ -1,3 +1,5 @@
-<div *ngIf="countdown !== undefined" class="align-self-center countdown">
+@if (countdown !== undefined) {
+<div class="align-self-center countdown">
   {{ countdown }}
 </div>
+}

@@ -82,7 +82,8 @@
   <div
     class="tw-h-full bg-dark tw-w-full md:tw-w-2/5 tw-overflow-hidden tw-relative tw-flex tw-justify-center tw-text-center"
   >
-    <div class="credits-scroll" *ngIf="users">
+    @if (users) {
+    <div class="credits-scroll">
       <img class="" src="assets/svg/vgmq.svg" />
       <span
         >proudly presented by
@@ -119,6 +120,7 @@
         Huge thanks to everyone on Discord for the feedbacks, bug reports, and for being amazing people 🫶
       </div>
     </div>
+    }
     <div class="final-message" [ngClass]="{ animate: showFinalMessage }">
       ...and thank <span class="text-primary">you</span> for playing!
     </div>

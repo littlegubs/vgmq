@@ -1,5 +1,5 @@
+@if (graphData) {
 <apx-chart
-  *ngIf="graphData"
   [series]="series"
   [chart]="{ type: 'line' }"
   [stroke]="{ curve: 'stepline', width: 2 }"
@@ -7,3 +7,4 @@
   [xaxis]="xaxis"
   [annotations]="annotations"
 ></apx-chart>
+}

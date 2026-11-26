@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, QueryList, ViewChildren } from '@angular/core'
+import { ChangeDetectorRef, Component, OnInit, QueryList, ViewChildren, ChangeDetectionStrategy } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
 import { Game } from '../../../../../../shared/models/game'
 import { AbstractControl, FormBuilder, FormGroup, Validators } from '@angular/forms'
@@ -18,6 +18,7 @@ import { ConfirmGamePurgeDialogComponent } from './components/confirm-game-purge
 @Component({
   selector: 'app-game-show',
   templateUrl: './game-show.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class GameShowComponent implements OnInit {

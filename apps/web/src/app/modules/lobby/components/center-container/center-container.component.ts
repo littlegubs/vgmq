@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core'
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Lobby, LobbyHintMode, LobbyStatuses } from '../../../../shared/models/lobby'
 import { Subscription } from 'rxjs'
@@ -7,6 +7,7 @@ import { LobbyUser, LobbyUserRoles, LobbyUserStatus } from '../../../../shared/m
 @Component({
   selector: 'app-lobby-center-container',
   templateUrl: './center-container.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class CenterContainerComponent implements OnInit, OnDestroy {

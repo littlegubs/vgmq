@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core'
+import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectionStrategy } from '@angular/core'
 import { GameToMusic, GameToMusicType } from '../../../../../../../../shared/models/game-to-music'
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
@@ -10,7 +10,7 @@ import { ConfirmMusicDeleteDialogComponent } from '../confirm-music-delete-dialo
 import { MatDialog } from '@angular/material/dialog'
 import { DerivedMusicDialogComponent } from '../derived-music-dialog/derived-music-dialog.component'
 import { DerivedMusicComponent } from './derived-music/derived-music.component'
-import { DatePipe, DecimalPipe, NgClass, NgForOf, NgIf } from '@angular/common'
+import { DatePipe, DecimalPipe, NgClass } from '@angular/common'
 import { MatIcon } from '@angular/material/icon'
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu'
 import { MatIconButton } from '@angular/material/button'
@@ -20,15 +20,14 @@ import { LinkDialogComponent } from '../link-dialog/link-dialog.component'
 @Component({
   selector: 'app-music-row',
   templateUrl: './music-row.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     DerivedMusicComponent,
-    NgForOf,
     MatIcon,
     MatMenu,
     MatIconButton,
     MatMenuItem,
     MatMenuTrigger,
-    NgIf,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,

@@ -21,19 +21,26 @@
       placeholder="IGDB url (ex: https://www.igdb.com/games/nier-automata)"
       [ngClass]="{ 'is-invalid': form.invalid && (form.dirty || form.touched) }"
     />
-    <div *ngIf="form.errors" class="invalid-feedback">
-      <ng-container *ngIf="form.errors.serverError">
-        {{ form.errors.serverError }}
-      </ng-container>
+    @if (form.errors) {
+    <div class="invalid-feedback">
+      @if (form.errors.serverError) {
+      {{ form.errors.serverError }}
+      }
     </div>
+    }
   </form>
-  <p *ngIf="errorMessage" class="text-danger">{{ errorMessage }}</p>
-  <div *ngIf="importedGames.length > 0">
+  @if (errorMessage) {
+  <p class="text-danger">{{ errorMessage }}</p>
+  } @if (importedGames.length > 0) {
+  <div>
     <p class="text-success">Successfully imported {{ importedGames.length }} games!</p>
     <ul>
-      <li *ngFor="let game of importedGames">{{ game }}</li>
+      @for (game of importedGames; track game) {
+      <li>{{ game }}</li>
+      }
     </ul>
   </div>
+  }
   <div class="tw-my-4">
     <button
       class="btn btn-outline-primary"
@@ -41,7 +48,9 @@
       [ngClass]="{ disabled: form.invalid || loading }"
       (click)="form.invalid || loading || submit()"
     >
-      Import<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" *ngIf="loading"></span>
+      Import@if (loading) {
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      }
     </button>
   </div>
 </div>

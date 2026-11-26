@@ -1,10 +1,10 @@
-<ng-container *ngIf="lobby.hintMode === lobbyHintMode.Allowed">
-  <button class="btn btn-primary btn-sm" *ngIf="!me?.hintMode" (click)="enableHintMode()">Hint</button>
-  <mat-slide-toggle
-    *ngIf="me?.hintMode"
-    [checked]="me?.keepHintMode"
-    (change)="toggleKeepHintMode($event)"
-    color="primary"
-    >Keep hint mode
-  </mat-slide-toggle>
-</ng-container>
+@if (lobby.hintMode === lobbyHintMode.Allowed) { @if (!me?.hintMode) {
+<button class="btn btn-primary btn-sm" (click)="enableHintMode()">Hint</button>
+} @if (me?.hintMode) {
+<mat-slide-toggle
+  [checked]="$safeNavigationMigration(me?.keepHintMode)"
+  (change)="toggleKeepHintMode($event)"
+  color="primary"
+  >Keep hint mode
+</mat-slide-toggle>
+} }

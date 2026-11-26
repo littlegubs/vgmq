@@ -1,4 +1,4 @@
-import { Component, Input, OnDestroy, OnInit } from '@angular/core'
+import { Component, Input, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyUser, LobbyUserRoles, LobbyUserStatus } from '../../../../shared/models/lobby-user'
 import { Lobby, LobbyHintMode } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
@@ -34,6 +34,7 @@ import { LobbySocket } from '../../../../core/socket/lobby.socket'
       ]),
     ]),
   ],
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
 export class UsersComponent implements OnInit, OnDestroy {

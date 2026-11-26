@@ -1,6 +1,6 @@
-import { Component, Input, OnInit } from '@angular/core'
+import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyUser, LobbyUserRoles, LobbyUserStats } from '../../../../../shared/models/lobby-user'
-import { DecimalPipe, NgClass, NgIf } from '@angular/common'
+import { DecimalPipe, NgClass } from '@angular/common'
 import { filter, firstValueFrom } from 'rxjs'
 import { LobbyStore } from '../../../../../core/store/lobby.store'
 import { LobbySocket } from '../../../../../core/socket/lobby.socket'
@@ -9,8 +9,9 @@ import { Router } from '@angular/router'
 
 @Component({
   selector: 'app-result-scoreboard',
-  imports: [NgClass, DecimalPipe, NgIf],
+  imports: [NgClass, DecimalPipe],
   templateUrl: './scoreboard.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   animations: [
     trigger('fadeIn', [
       state(
