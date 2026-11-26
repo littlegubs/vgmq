@@ -9,7 +9,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { JwtModule, JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import { useContainer } from 'class-validator'
-import * as request from 'supertest'
+import request from 'supertest'
 
 import { JwtStrategy } from '../src/auth/strategies/jwt.strategy'
 import { exceptionPipe } from '../src/exception.pipe'
@@ -94,7 +94,7 @@ describe('GamesController (e2e)', () => {
                 expiresIn: '1h',
             },
         )
-        jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+        vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
             Promise.resolve({ roles: [Role.User] } as User),
         )
     })
@@ -162,9 +162,7 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 401: user not found', () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
-                Promise.resolve(undefined),
-            )
+            vi.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() => Promise.resolve(null))
             return request(app.getHttpServer())
                 .get('/games/import')
                 .set('Authorization', `bearer ${accessToken}`)
@@ -174,7 +172,7 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 403: user not admin', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
                 Promise.resolve({ roles: [Role.User] } as User),
             )
             return request(app.getHttpServer())
@@ -183,7 +181,7 @@ describe('GamesController (e2e)', () => {
                 .expect(403, { statusCode: 403, message: 'Forbidden resource', error: 'Forbidden' })
         })
         it('should return 400: missing url property', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
             return request(app.getHttpServer())
@@ -201,7 +199,7 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 400: url not from igdb domain', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
             return request(app.getHttpServer())
@@ -222,10 +220,10 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 404', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
-            jest.spyOn(igdbService, 'import').mockImplementationOnce(() => {
+            vi.spyOn(igdbService, 'import').mockImplementationOnce(() => {
                 throw new NotFoundException('the game was not found')
             })
             return request(app.getHttpServer())
@@ -241,10 +239,10 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 400', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
-            jest.spyOn(igdbService, 'import').mockImplementationOnce(() => {
+            vi.spyOn(igdbService, 'import').mockImplementationOnce(() => {
                 throw new BadRequestException('the game has no release date')
             })
             return request(app.getHttpServer())
@@ -260,10 +258,10 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 429', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
-            jest.spyOn(igdbService, 'import').mockImplementationOnce(() => {
+            vi.spyOn(igdbService, 'import').mockImplementationOnce(() => {
                 throw new HttpException('IGDB api limit reached, please try again later', 429)
             })
             return request(app.getHttpServer())
@@ -278,10 +276,10 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 500', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
-            jest.spyOn(igdbService, 'import').mockImplementationOnce(() => {
+            vi.spyOn(igdbService, 'import').mockImplementationOnce(() => {
                 throw new InternalServerErrorException()
             })
             return request(app.getHttpServer())
@@ -296,7 +294,7 @@ describe('GamesController (e2e)', () => {
                 })
         })
         it('should return 201', async () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementation(() =>
                 Promise.resolve({ roles: [Role.User, Role.Admin] } as User),
             )
             return request(app.getHttpServer())

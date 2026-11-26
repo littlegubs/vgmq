@@ -1,4 +1,7 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "upload"]
+  "compilerOptions": {
+    "types": ["node", "multer"]
+  },
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "upload", "vitest*.config.ts"]
 }

@@ -4,8 +4,8 @@ import { JwtModule, JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { useContainer } from 'class-validator'
-import * as cookieParser from 'cookie-parser'
-import * as request from 'supertest'
+import cookieParser from 'cookie-parser'
+import request from 'supertest'
 
 import { AuthController } from '../src/auth/auth.controller'
 import { AuthService } from '../src/auth/auth.service'
@@ -86,7 +86,7 @@ describe('AuthController (e2e)', () => {
 
     describe('register', () => {
         it('should return 400 with missing field', () => {
-            jest.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
+            vi.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
             return request(app.getHttpServer())
                 .post('/auth/register')
                 .send({
@@ -104,7 +104,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 400 if user already exists', () => {
-            jest.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(false))
+            vi.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(false))
             return request(app.getHttpServer())
                 .post('/auth/register')
                 .send({
@@ -123,7 +123,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 401 if limited access cookie missing', () => {
-            jest.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
+            vi.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
             return request(app.getHttpServer())
                 .post('/auth/register')
                 .send({
@@ -139,7 +139,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 201 and same content as authService.getUserTokens()', () => {
-            jest.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
+            vi.spyOn(userExistsRule, 'validate').mockImplementation(() => Promise.resolve(true))
             return request(app.getHttpServer())
                 .post('/auth/register')
                 .send({
@@ -178,7 +178,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 401 when wrong user', () => {
-            jest.spyOn(authService, 'login').mockImplementationOnce(() => {
+            vi.spyOn(authService, 'login').mockImplementationOnce(() => {
                 throw new UnauthorizedException()
             })
             return request(app.getHttpServer())
@@ -229,7 +229,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 401: user not found', () => {
-            jest.spyOn(jwtRefreshTokenStrategy, 'validate').mockImplementationOnce(() =>
+            vi.spyOn(jwtRefreshTokenStrategy, 'validate').mockImplementationOnce(() =>
                 Promise.resolve(undefined),
             )
             return request(app.getHttpServer())
@@ -243,7 +243,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 201 with access token', () => {
-            jest.spyOn(jwtRefreshTokenStrategy, 'validate').mockImplementationOnce(() =>
+            vi.spyOn(jwtRefreshTokenStrategy, 'validate').mockImplementationOnce(() =>
                 Promise.resolve(new User()),
             )
             return request(app.getHttpServer())
@@ -284,7 +284,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 401: user not found', () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() => Promise.resolve(null))
+            vi.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() => Promise.resolve(null))
             return request(app.getHttpServer())
                 .get('/auth/logout')
                 .set('Authorization', `bearer ${accessToken}`)
@@ -294,7 +294,7 @@ describe('AuthController (e2e)', () => {
                 })
         })
         it('should return 200', () => {
-            jest.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
+            vi.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
                 Promise.resolve(new User()),
             )
             return request(app.getHttpServer())

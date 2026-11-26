@@ -138,7 +138,7 @@ export class UsersService {
                 })
             } catch (e) {
                 console.error(
-                    `Failed to refresh premium status for user ${user.id}. Error : ${e.message}`,
+                    `Failed to refresh premium status for user ${user.id}. Error : ${e instanceof Error ? e.message : String(e)}`,
                 )
             }
         }

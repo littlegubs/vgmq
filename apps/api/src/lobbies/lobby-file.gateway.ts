@@ -2,11 +2,11 @@ import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
     ConnectedSocket,
+    OnGatewayInit,
     SubscribeMessage,
     WebSocketGateway,
     WebSocketServer,
 } from '@nestjs/websockets'
-import { NestGateway } from '@nestjs/websockets/interfaces/nest-gateway.interface'
 import { Server } from 'socket.io'
 import { Repository } from 'typeorm'
 
@@ -20,7 +20,7 @@ import { AuthenticatedSocket, WSAuthMiddleware } from './socket-middleware'
     },
     namespace: '/file',
 })
-export class LobbyFileGateway implements NestGateway {
+export class LobbyFileGateway implements OnGatewayInit {
     @WebSocketServer()
     server: Server
 
