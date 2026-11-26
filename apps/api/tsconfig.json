@@ -1,26 +1,26 @@
 {
   "compilerOptions": {
-    "module": "commonjs",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "declaration": true,
     "removeComments": true,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
-    "target": "es2020",
-    "lib": ["es2020", "dom"],
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
+    "rootDir": ".",
     "incremental": true,
     "noImplicitAny": true,
     "noUnusedParameters": false,
     "noUnusedLocals": false,
     "strictNullChecks": true,
+    "strictPropertyInitialization": false,
     "noUncheckedIndexedAccess": true,
-    "moduleResolution": "Node10",
+    "types": ["node", "vitest/globals", "multer"],
     "skipLibCheck": true,
-    "esModuleInterop": true,
-  },
-  "emitDecoratorMetadata": true,
-  "experimentalDecorators": true
+    "esModuleInterop": true
+  }
 }

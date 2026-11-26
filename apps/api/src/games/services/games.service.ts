@@ -1,10 +1,6 @@
 import * as path from 'path'
 
-import {
-    DeleteByQueryResponse,
-    IndexResponse,
-    UpdateByQueryResponse,
-} from '@elastic/elasticsearch/lib/api/types'
+import { estypes } from '@elastic/elasticsearch'
 import { Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { ElasticsearchService } from '@nestjs/elasticsearch'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -434,7 +430,7 @@ export class GamesService {
         }
     }
 
-    indexGameName(game: Game): Promise<IndexResponse> {
+    indexGameName(game: Game): Promise<estypes.IndexResponse> {
         return this.elasticsearchService.index<GameNameSearchBody>({
             index: 'game_name',
             document: {
@@ -445,7 +441,7 @@ export class GamesService {
         })
     }
 
-    removeGameName(game: Game): Promise<DeleteByQueryResponse> {
+    removeGameName(game: Game): Promise<estypes.DeleteByQueryResponse> {
         return this.elasticsearchService.deleteByQuery({
             index: 'game_name',
             query: {
@@ -467,7 +463,7 @@ export class GamesService {
         })
     }
 
-    updateGameName(game: Game): Promise<UpdateByQueryResponse> {
+    updateGameName(game: Game): Promise<estypes.UpdateByQueryResponse> {
         return this.elasticsearchService.updateByQuery({
             index: 'game_name',
             script: {
@@ -492,7 +488,7 @@ export class GamesService {
         })
     }
 
-    indexAlternativeName(alternativeName: AlternativeName): Promise<IndexResponse> {
+    indexAlternativeName(alternativeName: AlternativeName): Promise<estypes.IndexResponse> {
         return this.elasticsearchService.index<GameNameSearchBody>({
             index: 'game_name',
             document: {
@@ -503,7 +499,7 @@ export class GamesService {
         })
     }
 
-    removeAlternativeName(alternativeName: AlternativeName): Promise<DeleteByQueryResponse> {
+    removeAlternativeName(alternativeName: AlternativeName): Promise<estypes.DeleteByQueryResponse> {
         return this.elasticsearchService.deleteByQuery({
             index: 'game_name',
             query: {
@@ -525,7 +521,7 @@ export class GamesService {
         })
     }
 
-    updateAlternativeName(alternativeName: AlternativeName): Promise<UpdateByQueryResponse> {
+    updateAlternativeName(alternativeName: AlternativeName): Promise<estypes.UpdateByQueryResponse> {
         return this.elasticsearchService.updateByQuery({
             index: 'game_name',
             script: {
@@ -550,7 +546,7 @@ export class GamesService {
         })
     }
 
-    indexCollectionName(collection: Collection): Promise<IndexResponse> {
+    indexCollectionName(collection: Collection): Promise<estypes.IndexResponse> {
         return this.elasticsearchService.index<GameNameSearchBody>({
             index: 'game_name',
             body: {
@@ -561,7 +557,7 @@ export class GamesService {
         })
     }
 
-    removeCollectionName(collection: Collection): Promise<DeleteByQueryResponse> {
+    removeCollectionName(collection: Collection): Promise<estypes.DeleteByQueryResponse> {
         return this.elasticsearchService.deleteByQuery({
             index: 'game_name',
             query: {

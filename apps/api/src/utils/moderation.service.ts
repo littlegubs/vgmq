@@ -3,11 +3,13 @@ import { ConfigService } from '@nestjs/config'
 
 @Injectable()
 export class ModerationService {
-    constructor(private configService: ConfigService) {}
-
     private readonly logger = new Logger(ModerationService.name)
-    private readonly apiKey = this.configService.get('OPEN_AI_MODERATION_API_KEY')
+    private readonly apiKey: string | undefined
     private readonly apiUrl = 'https://api.openai.com/v1/moderations'
+
+    constructor(private configService: ConfigService) {
+        this.apiKey = this.configService.get<string>('OPEN_AI_MODERATION_API_KEY')
+    }
 
     async isToxic(text: string): Promise<boolean> {
         try {

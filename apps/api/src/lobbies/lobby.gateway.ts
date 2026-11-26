@@ -13,12 +13,12 @@ import {
     ConnectedSocket,
     MessageBody,
     OnGatewayConnection,
+    OnGatewayInit,
     SubscribeMessage,
     WebSocketGateway,
     WebSocketServer,
     WsException,
 } from '@nestjs/websockets'
-import { NestGateway } from '@nestjs/websockets/interfaces/nest-gateway.interface'
 import { Queue } from 'bullmq'
 import { instanceToInstance } from 'class-transformer'
 import dayjs from 'dayjs'
@@ -52,7 +52,7 @@ export function getHintModeGameNames(lobbyMusic: LobbyMusic): string[] {
         origin: '*',
     },
 })
-export class LobbyGateway implements NestGateway, OnGatewayConnection {
+export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
     @WebSocketServer()
     server: Server
 

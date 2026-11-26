@@ -17,7 +17,7 @@ export const WSAuthMiddleware = (
     userService: UsersService,
     lobbyUserRepository: Repository<LobbyUser>,
 ): SocketMiddleware => {
-    return async (socket: AuthenticatedSocket, next): Promise<void> => {
+    return async (socket: Socket, next): Promise<void> => {
         try {
             const jwtPayload: {
                 username: string
@@ -38,7 +38,7 @@ export const WSAuthMiddleware = (
                 if (lobbyUser !== null) {
                     await lobbyUserRepository.save({ ...lobbyUser, toDisconnect: false })
                 }
-                socket.user = user
+                ;(socket as AuthenticatedSocket).user = user
                 next()
             } else {
                 next(new UnauthorizedException())
