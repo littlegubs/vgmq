@@ -11,6 +11,7 @@ export default tseslint.config(
   },
   {
     files: ['**/*.ts'],
+    ignores: ['**/*.worker.ts'],
     extends: [
       eslint.configs.recommended,
       ...tseslint.configs.recommendedTypeChecked,
@@ -113,6 +114,41 @@ export default tseslint.config(
       '@typescript-eslint/no-use-before-define': 'off',
       '@typescript-eslint/prefer-optional-chain': 'error',
       '@typescript-eslint/restrict-template-expressions': 'off',
+    },
+  },
+  {
+    files: ['**/*.worker.ts'],
+    extends: [
+      eslint.configs.recommended,
+      ...tseslint.configs.recommendedTypeChecked,
+      prettierRecommended,
+    ],
+    languageOptions: {
+      globals: {
+        ...globals.worker,
+      },
+      parserOptions: {
+        project: ['./tsconfig.worker.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      'prettier/prettier': 'warn',
+      'no-duplicate-imports': 'error',
+      'no-return-await': 'error',
+      'no-unneeded-ternary': 'error',
+      'no-unused-vars': 'off',
+      'prefer-object-spread': 'error',
+      'newline-before-return': 'warn',
+      '@typescript-eslint/explicit-function-return-type': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          ignoreRestSiblings: true,
+          args: 'none',
+        },
+      ],
+      '@typescript-eslint/prefer-optional-chain': 'error',
     },
   },
   {

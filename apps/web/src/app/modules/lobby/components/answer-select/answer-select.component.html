@@ -17,13 +17,11 @@
       [matAutocomplete]="auto"
     />
     <mat-autocomplete #auto="matAutocomplete" (optionSelected)="submit()">
-      @for (option of gameNames | async | slice : 0 : 30; track option) {
+      @for (option of gameNames | async | slice : 0 : 30; track option.name) {
       <mat-option [ngClass]="{ '!tw-text-blue-400': option.type === 'collection_name' }" [value]="option.name">
-        @if (option.highlight) {
-        <span>{{ option.highlight[0] }}</span>
-        <span class="highlighted">{{ option.highlight[1] }}</span>
-        <span>{{ option.highlight.slice(2).join('') }}</span>
-        } @else {
+        @if (option.highlights?.length) { @for (segment of option.highlights; track $index) {
+        <span [class.highlighted]="segment.matched">{{ segment.text }}</span>
+        } } @else {
         <span>{{ option.name }}</span>
         }
       </mat-option>

@@ -7,11 +7,11 @@ import {
   ViewChild,
   ChangeDetectionStrategy,
 } from '@angular/core'
-import { debounceTime, firstValueFrom, Observable, of, Subscription } from 'rxjs'
+import { debounceTime, firstValueFrom, from, Observable, of, Subscription } from 'rxjs'
 import { FormControl } from '@angular/forms'
 import { Lobby } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
-import { GameHttpService } from '../../../../core/http/game-http.service'
+import { GameSearchService } from '../../../../core/services/game-search.service'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
 import { catchError, distinctUntilChanged, switchMap } from 'rxjs/operators'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
@@ -34,25 +34,29 @@ export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('trigger') matAutocompleteTrigger: MatAutocompleteTrigger
   autocompleteFailed = false
 
-  constructor(private lobbyStore: LobbyStore, private gameHttpService: GameHttpService, private socket: LobbySocket) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private gameSearchService: GameSearchService,
+    private socket: LobbySocket
+  ) {}
 
   ngOnInit(): void {
     this.gameNames = this.myControl.valueChanges.pipe(
       distinctUntilChanged(),
-      debounceTime(75),
+      debounceTime(30),
       switchMap((name: string) => {
-        if (!name) {
-          return of(null)
-        } else {
-          this.autocompleteFailed = false
-
-          return this.gameHttpService.getNames(name, this.lobby.allowCollectionAnswer)
+        if (!name?.trim()) {
+          return of([])
         }
-      }),
-      catchError(() => {
-        this.autocompleteFailed = true
+        this.autocompleteFailed = false
 
-        return of(null)
+        return from(this.gameSearchService.search(name, this.lobby?.allowCollectionAnswer ?? false)).pipe(
+          catchError(() => {
+            this.autocompleteFailed = true
+
+            return of([])
+          })
+        )
       })
     )
   }
@@ -62,6 +66,7 @@ export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {
     this.answerInput.nativeElement.focus()
     this.subscriptions = [
       this.lobbyStore.lobby.subscribe((lobby) => {
+        this.lobby = lobby
         const lobbyIsPaused = lobby?.isPaused ?? false
         if (lobbyIsPaused) {
           this.myControl.disable()

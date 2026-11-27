@@ -6,6 +6,7 @@
   },
   "files": ["src/main.ts", "src/polyfills.ts"],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.dist.ts", "src/**/*.prod.ts"],
+  "exclude": ["src/**/*.worker.ts"],
   "angularCompilerOptions": {
     "extendedDiagnostics": {
       "checks": {

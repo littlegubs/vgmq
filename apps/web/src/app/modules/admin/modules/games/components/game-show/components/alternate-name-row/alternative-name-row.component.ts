@@ -2,6 +2,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core'
 import { finalize } from 'rxjs/operators'
 import { AlternativeName } from '../../../../../../../../shared/models/alternative-name'
 import { AdminGameHttpService } from '../../../../../../../../core/http/admin-game-http.service'
+import { GameSearchService } from '../../../../../../../../core/services/game-search.service'
 
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
@@ -15,7 +16,10 @@ export class AlternativeNameRowComponent {
   @Input() disabled: boolean
   loading = false
 
-  constructor(private adminGameHttpService: AdminGameHttpService) {}
+  constructor(
+    private adminGameHttpService: AdminGameHttpService,
+    private gameSearchService: GameSearchService
+  ) {}
 
   toggle(): void {
     this.loading = true
@@ -24,6 +28,7 @@ export class AlternativeNameRowComponent {
       .pipe(finalize(() => (this.loading = false)))
       .subscribe(() => {
         this.alternativeName.enabled = !this.alternativeName.enabled
+        void this.gameSearchService.sync({ force: true }).catch((): undefined => undefined)
       })
   }
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core'
-import { HttpClient, HttpErrorResponse } from '@angular/common/http'
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http'
 import { Observable, throwError } from 'rxjs'
 import { environment } from '../../../environments/environment'
 import { Game, GameApiResponse, GameAutocompleteResponse, GameSearchSortBy } from '../../shared/models/game'
@@ -8,6 +8,7 @@ import { ApiErrorInterface } from '../../shared/models/api-error.interface'
 import { Collection } from '../../shared/models/collection'
 import { Genre } from '../../shared/models/genre'
 import { Theme } from '../../shared/models/theme'
+import { GameSearchIndexDataset } from '../search/game-search-engine'
 
 @Injectable({
   providedIn: 'root',
@@ -51,9 +52,8 @@ export class GameHttpService {
         },
       })
       .pipe(
-        catchError(
-          (httpErrorResponse: HttpErrorResponse): Observable<never> =>
-            throwError(() => httpErrorResponse.error as ApiErrorInterface)
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
+          throwError(() => httpErrorResponse.error as ApiErrorInterface)
         )
       )
   }
@@ -73,6 +73,13 @@ export class GameHttpService {
   getNames(query: string, showCollection: boolean): Observable<GameAutocompleteResponse[]> {
     return this.http.get<GameAutocompleteResponse[]>(`${this.apiEndpoint}/games/names`, {
       params: { query: query, showCollection },
+    })
+  }
+
+  getSearchIndex(etag?: string): Observable<HttpResponse<GameSearchIndexDataset>> {
+    return this.http.get<GameSearchIndexDataset>(`${this.apiEndpoint}/games/search-index`, {
+      observe: 'response',
+      ...(etag ? { headers: new HttpHeaders().set('If-None-Match', etag) } : {}),
     })
   }
 

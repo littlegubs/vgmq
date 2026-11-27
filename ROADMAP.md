@@ -30,7 +30,7 @@ This document tracks the incremental modernization of the legacy VGMQ codebase (
 
 ### Phase 2: Kill Elasticsearch -> Fuse.js + IndexedDB
 - [x] **2.1** Add `GET /games/search-index` with ETag caching in `apps/api` (supporting games, alternative names, and collections for `allowCollectionAnswer`).
-- [ ] **2.2** Port `FuseWorker` (`fuse.js/worker`) + IndexedDB (`idb`) dataset cache into an Angular `GameSearchService` and wire `AnswerSelectComponent`.
+- [x] **2.2** Port `FuseWorker` (`fuse.js/worker`) + IndexedDB (`idb`) dataset cache into an Angular `GameSearchService` and wire `AnswerSelectComponent`.
 - [ ] **2.3** Remove `@nestjs/elasticsearch`, `@elastic/elasticsearch`, `populate-elasticsearch.ts`, and Elasticsearch calls in subscribers/docker-compose.
 
 ### Phase 3: Live Lobbies & WebSockets in Redis + BullMQ

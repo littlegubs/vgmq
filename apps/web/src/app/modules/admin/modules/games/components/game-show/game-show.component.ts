@@ -13,6 +13,7 @@ import { AlbumsHttpService } from '../../../../../../core/http/admin/albums-http
 import { forkJoin } from 'rxjs'
 import { environment } from '../../../../../../../environments/environment'
 import { MatDialog } from '@angular/material/dialog'
+import { GameSearchService } from '../../../../../../core/services/game-search.service'
 import { ConfirmGamePurgeDialogComponent } from './components/confirm-game-purge-dialog/confirm-game-purge-dialog.component'
 
 @Component({
@@ -48,7 +49,8 @@ export class GameShowComponent implements OnInit {
     private route: ActivatedRoute,
     private formBuilder: FormBuilder,
     private changeDetectorRef: ChangeDetectorRef,
-    private dialog: MatDialog
+    private dialog: MatDialog,
+    private gameSearchService: GameSearchService
   ) {}
 
   ngOnInit(): void {
@@ -146,6 +148,7 @@ export class GameShowComponent implements OnInit {
       .subscribe({
         next: () => {
           this.init()
+          void this.gameSearchService.sync({ force: true }).catch((): undefined => undefined)
         },
         error: (error) => {
           this.toggleErrorMessage = error

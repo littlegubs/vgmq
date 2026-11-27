@@ -169,6 +169,43 @@
       </mat-expansion-panel>
       <mat-expansion-panel class="!tw-bg-newBlack">
         <mat-expansion-panel-header>
+          <mat-panel-title>Autocomplete Cache</mat-panel-title>
+        </mat-expansion-panel-header>
+        <div class="tw-flex tw-flex-col tw-items-center tw-gap-2">
+          <p class="tw-text-sm tw-text-center tw-mb-1">
+            @if (cacheStats.gamesCount > 0) {
+            <span>
+              Cached {{ cacheStats.gamesCount }} game names &amp; {{ cacheStats.collectionsCount }} collections.
+            </span>
+            } @else {
+            <span>Game autocomplete index has not been cached locally yet.</span>
+            }
+          </p>
+          @if (cacheStats.fetchedAt) {
+          <p class="tw-text-xs tw-text-light-grey tw-mb-1">
+            Last synced: {{ cacheStats.fetchedAt | date : 'medium' }}
+          </p>
+          } @if (cacheErrorMessage) {
+          <p class="text-danger tw-text-center tw-mb-1">{{ cacheErrorMessage }}</p>
+          } @if (cacheSuccessMessage) {
+          <p class="text-success tw-text-center tw-mb-1">{{ cacheSuccessMessage }}</p>
+          }
+          <div class="tw-my-2">
+            <button
+              class="btn btn-outline-primary"
+              [disabled]="cacheRefreshing || cacheCooldownSeconds > 0"
+              (click)="refreshAutocompleteCache()"
+            >
+              @if (cacheCooldownSeconds > 0) { Refresh in {{ cacheCooldownSeconds }}s } @else { Refresh Autocomplete
+              Cache } @if (cacheRefreshing) {
+              <span class="spinner-border spinner-border-sm tw-ms-1" role="status" aria-hidden="true"></span>
+              }
+            </button>
+          </div>
+        </div>
+      </mat-expansion-panel>
+      <mat-expansion-panel class="!tw-bg-newBlack">
+        <mat-expansion-panel-header>
           <mat-panel-title>Delete Account</mat-panel-title>
         </mat-expansion-panel-header>
         <div class="tw-flex tw-justify-center tw-mt-2">

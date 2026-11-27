@@ -1,3 +1,4 @@
+import { HighlightSegment } from '../../core/search/game-search-engine'
 import { Cover } from './cover'
 import { AlternativeName } from './alternative-name'
 import { GameToMusic } from './game-to-music'
@@ -53,7 +54,8 @@ export enum GameSearchSortBy {
 }
 
 export interface GameAutocompleteResponse {
-  highlight: string[] | undefined
-  name: string | undefined
+  highlights?: HighlightSegment[]
+  highlight?: string[]
+  name: string
   type: 'game_name' | 'alternative_name' | 'collection_name'
 }
