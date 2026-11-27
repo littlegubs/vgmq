@@ -10,6 +10,8 @@ import { finalize } from 'rxjs/operators'
 import { HttpErrorResponse } from '@angular/common/http'
 import { AuthService } from '../../core/services/auth.service'
 import { OAuthHttpService } from '../../core/http/oauth.http.service'
+import { GameSearchCacheStats, GameSearchService } from '../../core/services/game-search.service'
+import { getManualSyncCooldownMs } from '../../core/search/game-search-storage'
 
 @Component({
   selector: 'app-profile',
@@ -37,16 +39,25 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   loadingUnlinkPatreon = false
   loadingRefreshPatreon = false
+  cacheRefreshing = false
+  cacheStats: GameSearchCacheStats = { gamesCount: 0, collectionsCount: 0 }
+  cacheCooldownSeconds = 0
+  cacheErrorMessage?: string
+  cacheSuccessMessage?: string
+  private cacheCooldownTimer?: ReturnType<typeof setInterval>
 
   constructor(
     public dialog: MatDialog,
     private profileHttpService: ProfileHttpService,
     private oauthHttpService: OAuthHttpService,
-    private authService: AuthService
+    private authService: AuthService,
+    private gameSearchService: GameSearchService
   ) {}
 
   ngOnInit(): void {
     this.userSub = this.getCurrentUser()
+    void this.loadCacheStats()
+    this.syncCacheCooldown()
   }
 
   private getCurrentUser(): Subscription {
@@ -110,6 +121,55 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.userSub.unsubscribe()
+    if (this.cacheCooldownTimer) {
+      clearInterval(this.cacheCooldownTimer)
+    }
+  }
+
+  private async loadCacheStats(): Promise<void> {
+    this.cacheStats = await this.gameSearchService.hydrateStatsFromCache()
+  }
+
+  private syncCacheCooldown(): void {
+    const remainingMs = getManualSyncCooldownMs()
+    this.cacheCooldownSeconds = Math.ceil(remainingMs / 1000)
+
+    if (this.cacheCooldownSeconds > 0 && !this.cacheCooldownTimer) {
+      this.cacheCooldownTimer = setInterval((): void => {
+        const nextMs = getManualSyncCooldownMs()
+        this.cacheCooldownSeconds = Math.ceil(nextMs / 1000)
+        if (this.cacheCooldownSeconds <= 0 && this.cacheCooldownTimer) {
+          clearInterval(this.cacheCooldownTimer)
+          this.cacheCooldownTimer = undefined
+        }
+      }, 1000)
+    }
+  }
+
+  async refreshAutocompleteCache(): Promise<void> {
+    if (this.cacheRefreshing || this.cacheCooldownSeconds > 0) {
+      return
+    }
+    this.cacheRefreshing = true
+    this.cacheErrorMessage = undefined
+    this.cacheSuccessMessage = undefined
+
+    try {
+      const result = await this.gameSearchService.manualRefresh()
+      if (result.status === 'cooldown') {
+        this.syncCacheCooldown()
+
+        return
+      }
+
+      this.cacheStats = this.gameSearchService.getCachedStats()
+      this.cacheSuccessMessage = `Up to date (${result.gamesCount} games & aliases, ${result.collectionsCount} collections)`
+    } catch {
+      this.cacheErrorMessage = 'Failed to refresh autocomplete cache'
+    } finally {
+      this.cacheRefreshing = false
+      this.syncCacheCooldown()
+    }
   }
 
   patreonOAuth(): void {

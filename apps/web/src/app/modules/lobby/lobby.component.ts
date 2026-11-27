@@ -5,6 +5,7 @@ import { Lobby, LobbyStatuses, Message } from '../../shared/models/lobby'
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import { LobbyService } from '../../core/services/lobby.service'
+import { GameSearchService } from '../../core/services/game-search.service'
 import { PasswordDialogComponent } from './components/password-dialog/password-dialog.component'
 import { LobbySocket } from '../../core/socket/lobby.socket'
 import { AuthService } from '../../core/services/auth.service'
@@ -34,7 +35,8 @@ export class LobbyComponent implements OnInit, OnDestroy {
     private socket: LobbySocket,
     private authService: AuthService,
     private lobbyStore: LobbyStore,
-    private snackBar: MatSnackBar
+    private snackBar: MatSnackBar,
+    private gameSearchService: GameSearchService
   ) {}
 
   ngOnDestroy(): void {
@@ -45,6 +47,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    void this.gameSearchService.sync().catch((): undefined => undefined)
     this.socket.connect()
     this.subscriptions = [
       this.socket.fromEvent('connect_error').subscribe((error: Error) => {

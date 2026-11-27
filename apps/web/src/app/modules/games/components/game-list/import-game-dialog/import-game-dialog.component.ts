@@ -6,6 +6,7 @@ import { GameHttpService } from '../../../../../core/http/game-http.service'
 import { ApiErrorInterface } from '../../../../../shared/models/api-error.interface'
 import { AdminGameHttpService } from '../../../../../core/http/admin-game-http.service'
 import { AuthService } from '../../../../../core/services/auth.service'
+import { GameSearchService } from '../../../../../core/services/game-search.service'
 
 @Component({
   selector: 'app-import-game-dialog',
@@ -23,7 +24,8 @@ export class ImportGameDialogComponent {
     public dialogRef: MatDialogRef<ImportGameDialogComponent>,
     private gameHttpService: GameHttpService,
     private adminGameHttpService: AdminGameHttpService,
-    private authService: AuthService
+    private authService: AuthService,
+    private gameSearchService: GameSearchService
   ) {}
 
   submit(): void {
@@ -38,6 +40,7 @@ export class ImportGameDialogComponent {
       next: (res) => {
         this.importedGames = res
         this.form.reset()
+        void this.gameSearchService.sync({ force: true }).catch((): undefined => undefined)
       },
       error: (error: ApiErrorInterface) => {
         if (Array.isArray(error.message)) {
