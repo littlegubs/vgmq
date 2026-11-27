@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core'
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http'
 import { Observable, throwError } from 'rxjs'
 import { environment } from '../../../environments/environment'
-import { Game, GameApiResponse, GameAutocompleteResponse, GameSearchSortBy } from '../../shared/models/game'
+import { Game, GameApiResponse, GameSearchSortBy } from '../../shared/models/game'
 import { catchError } from 'rxjs/operators'
 import { ApiErrorInterface } from '../../shared/models/api-error.interface'
 import { Collection } from '../../shared/models/collection'
@@ -68,12 +68,6 @@ export class GameHttpService {
 
   removeFromList(slug: string): Observable<null> {
     return this.http.get<null>(`${this.apiEndpoint}/games/${slug}/remove`)
-  }
-
-  getNames(query: string, showCollection: boolean): Observable<GameAutocompleteResponse[]> {
-    return this.http.get<GameAutocompleteResponse[]>(`${this.apiEndpoint}/games/names`, {
-      params: { query: query, showCollection },
-    })
   }
 
   getSearchIndex(etag?: string): Observable<HttpResponse<GameSearchIndexDataset>> {

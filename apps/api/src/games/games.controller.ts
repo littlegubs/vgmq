@@ -5,7 +5,6 @@ import {
     Get,
     HttpCode,
     InternalServerErrorException,
-    Logger,
     NotFoundException,
     Param,
     Query,
@@ -15,7 +14,6 @@ import {
     UseGuards,
     UseInterceptors,
 } from '@nestjs/common'
-import { ElasticsearchService } from '@nestjs/elasticsearch'
 import { InjectRepository } from '@nestjs/typeorm'
 import type { Request, Response } from 'express'
 import { Like, Repository } from 'typeorm'
@@ -36,7 +34,6 @@ import { Theme } from './entity/theme.entity'
 import { IgdbHttpService } from './http/igdb.http.service'
 import { GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
-import GameNameSearchBody from './types/game-name-search-body.interface'
 
 @Controller('games')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -46,14 +43,12 @@ export class GamesController {
         private igdbService: IgdbService,
         @InjectRepository(Game) private gamesRepository: Repository<Game>,
         @InjectRepository(User) private userRepository: Repository<User>,
-        private elasticsearchService: ElasticsearchService,
         private igdbHttpService: IgdbHttpService,
         @InjectRepository(Platform) private platformRepository: Repository<Platform>,
         @InjectRepository(Collection) private collectionRepository: Repository<Collection>,
         @InjectRepository(Genre) private genreRepository: Repository<Genre>,
         @InjectRepository(Theme) private themeRepository: Repository<Theme>,
     ) {}
-    private readonly logger = new Logger(GamesController.name)
 
     @Get('')
     @UseInterceptors(ClassSerializerInterceptor)
@@ -196,123 +191,6 @@ export class GamesController {
             where: { name: Like(`%${query.query}%`) },
             order: { name: 'ASC' },
         })
-    }
-
-    @Get('/names')
-    async getNames(@Query() query: GamesSearchDto): Promise<
-        {
-            highlight: string[] | undefined
-            name: string | undefined
-            type: string | undefined
-        }[]
-    > {
-        try {
-            // remove accents
-            const queryStr = query.query
-                .toLowerCase()
-                .normalize('NFD')
-                .replace(/\p{Diacritic}/gu, '')
-
-            if (queryStr === '') return []
-
-            const { hits } = await this.elasticsearchService.search<GameNameSearchBody>({
-                index: 'game_name',
-                sort: ['_score', 'name'],
-                size: 20,
-                query: {
-                    bool: {
-                        should: [
-                            {
-                                wildcard: {
-                                    name: {
-                                        value: `*${queryStr}*`,
-                                    },
-                                },
-                            },
-                            {
-                                wildcard: {
-                                    name: {
-                                        value: `${queryStr}*`,
-                                        boost: 2,
-                                    },
-                                },
-                            },
-                            { wildcard: { name_slug: `*${queryStr}*` } },
-                            {
-                                wildcard: {
-                                    name_slug: {
-                                        value: `${queryStr}*`,
-                                        boost: 2,
-                                    },
-                                },
-                            },
-                            {
-                                term: {
-                                    suggest_highlight: {
-                                        value: `${queryStr.replace(/([:.,-](\s*)?)/, ' ')}`,
-                                        boost: 0,
-                                    },
-                                },
-                            },
-                        ],
-                        ...(query.showCollection === 'true'
-                            ? undefined
-                            : {
-                                  must_not: {
-                                      match: {
-                                          type: 'collection_name',
-                                      },
-                                  },
-                              }),
-                    },
-                },
-                highlight: {
-                    type: 'fvh',
-                    boundary_scanner: 'chars',
-                    fields: {
-                        suggest_highlight: {},
-                    },
-                },
-            })
-            return hits.hits.reduce(
-                (
-                    previous: {
-                        highlight: string[] | undefined
-                        name: string | undefined
-                        type: string | undefined
-                    }[],
-                    item,
-                ) => {
-                    if (!previous.some((i) => i.name === item._source?.name)) {
-                        return [
-                            ...previous,
-                            {
-                                name: item._source?.name,
-                                highlight:
-                                    item.highlight?.suggest_highlight?.[0]?.split(
-                                        /<em>(.*?)<\/em>/,
-                                    ),
-                                type: item._source?.type,
-                            },
-                        ]
-                    } else {
-                        if (item._source?.type === 'collection_name') {
-                            const alreadyExistingItem = previous.find(
-                                (i) => i.name === item._source?.name,
-                            )
-                            if (alreadyExistingItem !== undefined)
-                                alreadyExistingItem.type = item._source?.type
-                        }
-                    }
-                    return [...previous]
-                },
-                [],
-            )
-        } catch (e) {
-            this.logger.error(`Elasticsearch failed with query ${query.query}`)
-            this.logger.error(`More detailed object: ${query}`)
-            throw e
-        }
     }
 
     @Get('/search-index')

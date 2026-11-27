@@ -25,7 +25,6 @@ export class AlternativeNameSubscriber implements EntitySubscriberInterface<Alte
 
     async afterInsert(event: InsertEvent<AlternativeName>): Promise<void> {
         if (event.entity.enabled) {
-            await this.gameService.indexAlternativeName(event.entity)
             await this.gameService.invalidateSearchIndexCache()
         }
     }
@@ -36,20 +35,11 @@ export class AlternativeNameSubscriber implements EntitySubscriberInterface<Alte
         )
         const nameUpdated = event.updatedColumns.some((column) => column.propertyName === 'name')
 
-        if (enabledUpdated) {
-            if (event.entity?.enabled === false) {
-                await this.gameService.removeAlternativeName(event.entity as AlternativeName)
-            } else if (event.entity?.enabled === true) {
-                await this.gameService.indexAlternativeName(event.entity as AlternativeName)
-            }
-        }
-        if (nameUpdated) {
-            await this.gameService.updateAlternativeName(event.entity as AlternativeName)
-        }
         if (enabledUpdated || nameUpdated) {
             await this.gameService.invalidateSearchIndexCache()
         }
     }
+
     async beforeRemove(event: RemoveEvent<AlternativeName>): Promise<void> {
         if (!event.entityId) {
             return
@@ -60,7 +50,6 @@ export class AlternativeNameSubscriber implements EntitySubscriberInterface<Alte
         if (alternativeName === null) {
             return
         }
-        await this.gameService.removeAlternativeName(alternativeName)
         await this.gameService.invalidateSearchIndexCache()
     }
 }

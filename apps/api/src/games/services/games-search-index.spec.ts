@@ -1,6 +1,5 @@
 import { PATH_METADATA } from '@nestjs/common/constants'
 import { ConfigService } from '@nestjs/config'
-import { ElasticsearchService } from '@nestjs/elasticsearch'
 import type { Request, Response } from 'express'
 import { createHash } from 'node:crypto'
 import { RedisClientType } from 'redis'
@@ -109,7 +108,6 @@ describe('Games search-index (Step 2.1)', () => {
                 alternativeNameRepository,
                 {} as Repository<GameAlbum>,
                 collectionRepository,
-                {} as ElasticsearchService,
                 {} as StorageService,
                 {} as StorageService,
                 {} as DiscordService,
@@ -231,7 +229,6 @@ describe('Games search-index (Step 2.1)', () => {
                 {} as IgdbService,
                 {} as Repository<Game>,
                 {} as Repository<User>,
-                {} as ElasticsearchService,
                 {} as IgdbHttpService,
                 {} as Repository<Platform>,
                 {} as Repository<Collection>,
