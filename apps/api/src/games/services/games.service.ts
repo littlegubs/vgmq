@@ -1,9 +1,7 @@
 import * as path from 'path'
 import { createHash } from 'node:crypto'
 
-import { estypes } from '@elastic/elasticsearch'
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
-import { ElasticsearchService } from '@nestjs/elasticsearch'
 import { InjectRepository } from '@nestjs/typeorm'
 import { extension } from 'mime-types'
 import { RedisClientType } from 'redis'
@@ -21,7 +19,6 @@ import { GameAlbum } from '../entity/game-album.entity'
 import { GameToMusic } from '../entity/game-to-music.entity'
 import { Game } from '../entity/game.entity'
 import { Music } from '../entity/music.entity'
-import GameNameSearchBody from '../types/game-name-search-body.interface'
 import { CachedGameSearchIndex, GameSearchIndexPayload } from '../types/game-search-index.interface'
 import { Vibrant } from 'node-vibrant/node'
 import { StorageService } from '../../storage/storage.interface'
@@ -49,7 +46,6 @@ export class GamesService {
         private alternativeNameRepository: Repository<AlternativeName>,
         @InjectRepository(GameAlbum) private gameAlbumRepository: Repository<GameAlbum>,
         @InjectRepository(Collection) private collectionRepository: Repository<Collection>,
-        private elasticsearchService: ElasticsearchService,
         @Inject(PRIVATE_STORAGE) private privateStorageService: StorageService,
         @Inject(PUBLIC_STORAGE) private publicStorageService: StorageService,
         private discordService: DiscordService,
@@ -410,257 +406,6 @@ export class GamesService {
             }
         }
         return album
-    }
-
-    async populateElasticSearch(): Promise<void> {
-        await this.elasticsearchService.indices
-            .delete({
-                index: 'game_name',
-            })
-            .catch(() => {})
-        await this.elasticsearchService.indices.create({
-            index: 'game_name',
-            settings: {
-                max_ngram_diff: 30,
-                analysis: {
-                    normalizer: {
-                        lobby_autocomplete_normalizer: {
-                            type: 'custom',
-                            filter: ['lowercase', 'custom_icu_folding'],
-                        },
-                        lobby_autocomplete_normalizer_slug: {
-                            type: 'custom',
-                            char_filter: ['my_char_filter'],
-                            filter: ['lowercase', 'custom_icu_folding'],
-                        },
-                    },
-                    analyzer: {
-                        lobby_autocomplete_analyzer: {
-                            type: 'custom',
-                            tokenizer: 'lobby_autocomplete_tokenizer',
-                            char_filter: ['my_char_filter'],
-                            filter: ['lowercase', 'custom_icu_folding'],
-                        },
-                    },
-                    filter: {
-                        custom_icu_folding: {
-                            type: 'icu_folding',
-                            unicode_set_filter: '[^²]',
-                        },
-                    },
-                    char_filter: {
-                        my_char_filter: {
-                            type: 'pattern_replace',
-                            pattern: '([:.,-](\\s*)?)',
-                            replacement: ' ',
-                        },
-                    },
-                    tokenizer: {
-                        lobby_autocomplete_tokenizer: {
-                            type: 'ngram',
-                            min_gram: 1,
-                            max_gram: 30,
-                            token_chars: [],
-                        },
-                    },
-                },
-            },
-            mappings: {
-                properties: {
-                    name: {
-                        type: 'keyword',
-                        normalizer: 'lobby_autocomplete_normalizer',
-                        copy_to: ['name_slug', 'suggest_highlight'],
-                    },
-                    name_slug: {
-                        type: 'keyword',
-                        normalizer: 'lobby_autocomplete_normalizer_slug',
-                    },
-                    suggest_highlight: {
-                        type: 'text',
-                        analyzer: 'lobby_autocomplete_analyzer',
-                        term_vector: 'with_positions_offsets',
-                        store: true,
-                    },
-                },
-            },
-        })
-        const games = await this.gameRepository
-            .createQueryBuilder('g')
-            .select(['g.id', 'g.name'])
-            .where('g.enabled = 1')
-            .getMany()
-        for (const game of games) {
-            await this.indexGameName(game)
-        }
-        const alternativeNames = await this.alternativeNameRepository
-            .createQueryBuilder('an')
-            .select(['an.id', 'an.name'])
-            .where('an.enabled = 1')
-            .getMany()
-        for (const alternativeName of alternativeNames) {
-            await this.indexAlternativeName(alternativeName)
-        }
-        const collections = await this.collectionRepository
-            .createQueryBuilder('c')
-            .select(['c.id', 'c.name'])
-            .getMany()
-        for (const collection of collections) {
-            await this.indexCollectionName(collection)
-        }
-    }
-
-    indexGameName(game: Game): Promise<estypes.IndexResponse> {
-        return this.elasticsearchService.index<GameNameSearchBody>({
-            index: 'game_name',
-            document: {
-                id: game.id,
-                name: game.name,
-                type: 'game_name',
-            },
-        })
-    }
-
-    removeGameName(game: Game): Promise<estypes.DeleteByQueryResponse> {
-        return this.elasticsearchService.deleteByQuery({
-            index: 'game_name',
-            query: {
-                bool: {
-                    must: [
-                        {
-                            match: {
-                                id: game.id,
-                            },
-                        },
-                        {
-                            match: {
-                                type: 'game_name',
-                            },
-                        },
-                    ],
-                },
-            },
-        })
-    }
-
-    updateGameName(game: Game): Promise<estypes.UpdateByQueryResponse> {
-        return this.elasticsearchService.updateByQuery({
-            index: 'game_name',
-            script: {
-                source: `ctx._source["name"] = "${game.name}"`,
-            },
-            query: {
-                bool: {
-                    must: [
-                        {
-                            match: {
-                                id: game.id,
-                            },
-                        },
-                        {
-                            match: {
-                                type: 'game_name',
-                            },
-                        },
-                    ],
-                },
-            },
-        })
-    }
-
-    indexAlternativeName(alternativeName: AlternativeName): Promise<estypes.IndexResponse> {
-        return this.elasticsearchService.index<GameNameSearchBody>({
-            index: 'game_name',
-            document: {
-                id: alternativeName.id,
-                name: alternativeName.name,
-                type: 'alternative_name',
-            },
-        })
-    }
-
-    removeAlternativeName(
-        alternativeName: AlternativeName,
-    ): Promise<estypes.DeleteByQueryResponse> {
-        return this.elasticsearchService.deleteByQuery({
-            index: 'game_name',
-            query: {
-                bool: {
-                    must: [
-                        {
-                            match: {
-                                id: alternativeName.id,
-                            },
-                        },
-                        {
-                            match: {
-                                type: 'alternative_name',
-                            },
-                        },
-                    ],
-                },
-            },
-        })
-    }
-
-    updateAlternativeName(
-        alternativeName: AlternativeName,
-    ): Promise<estypes.UpdateByQueryResponse> {
-        return this.elasticsearchService.updateByQuery({
-            index: 'game_name',
-            script: {
-                source: `ctx._source["name"] = "${alternativeName.name}"`,
-            },
-            query: {
-                bool: {
-                    must: [
-                        {
-                            match: {
-                                id: alternativeName.id,
-                            },
-                        },
-                        {
-                            match: {
-                                type: 'alternative_name',
-                            },
-                        },
-                    ],
-                },
-            },
-        })
-    }
-
-    indexCollectionName(collection: Collection): Promise<estypes.IndexResponse> {
-        return this.elasticsearchService.index<GameNameSearchBody>({
-            index: 'game_name',
-            body: {
-                id: collection.id,
-                name: collection.name,
-                type: 'collection_name',
-            },
-        })
-    }
-
-    removeCollectionName(collection: Collection): Promise<estypes.DeleteByQueryResponse> {
-        return this.elasticsearchService.deleteByQuery({
-            index: 'game_name',
-            query: {
-                bool: {
-                    must: [
-                        {
-                            match: {
-                                id: collection.id,
-                            },
-                        },
-                        {
-                            match: {
-                                type: 'collection_name',
-                            },
-                        },
-                    ],
-                },
-            },
-        })
     }
 
     async getGameWithMusics(slug: string): Promise<Game> {

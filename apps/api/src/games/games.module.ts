@@ -1,8 +1,6 @@
 import { HttpModule } from '@nestjs/axios'
 import { BullModule } from '@nestjs/bullmq'
 import { Module } from '@nestjs/common'
-import { ConfigModule, ConfigService } from '@nestjs/config'
-import { ElasticsearchModule } from '@nestjs/elasticsearch'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { DiscordHttpService } from '../discord/discord.http.service'
@@ -73,26 +71,6 @@ import { GameType } from './entity/game-type.entity'
             Collection,
         ]),
         HttpModule,
-        ElasticsearchModule.registerAsync({
-            imports: [ConfigModule],
-            useFactory: (configService: ConfigService) => ({
-                node: configService.get('ELASTICSEARCH_NODE'),
-                auth: {
-                    username: configService.get('ELASTICSEARCH_USERNAME')!,
-                    password: configService.get('ELASTICSEARCH_PASSWORD')!,
-                },
-                ...(configService.get('ELASTICSEARCH_CA_PATH') && {
-                    tls: {
-                        ca: configService.get('ELASTICSEARCH_CA_PATH'),
-                        rejectUnauthorized: false,
-                    },
-                }),
-                requestTimeout: 300000,
-                pingTimeout: 300000,
-                maxRetries: 5,
-            }),
-            inject: [ConfigService],
-        }),
         BullModule.registerQueue({
             name: 'igdbWebhook',
         }),

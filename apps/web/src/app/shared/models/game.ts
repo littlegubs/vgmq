@@ -55,7 +55,6 @@ export enum GameSearchSortBy {
 
 export interface GameAutocompleteResponse {
   highlights?: HighlightSegment[]
-  highlight?: string[]
   name: string
   type: 'game_name' | 'alternative_name' | 'collection_name'
 }
