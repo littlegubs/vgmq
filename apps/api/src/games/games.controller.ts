@@ -10,13 +10,14 @@ import {
     Param,
     Query,
     Req,
+    Res,
     SerializeOptions,
     UseGuards,
     UseInterceptors,
 } from '@nestjs/common'
 import { ElasticsearchService } from '@nestjs/elasticsearch'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Request } from 'express'
+import type { Request, Response } from 'express'
 import { Like, Repository } from 'typeorm'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
@@ -312,6 +313,27 @@ export class GamesController {
             this.logger.error(`More detailed object: ${query}`)
             throw e
         }
+    }
+
+    @Get('/search-index')
+    async getSearchIndex(@Req() request: Request, @Res() response: Response): Promise<void> {
+        const { etag, payloadJson } = await this.gamesService.getSearchIndex()
+        const ifNoneMatch = request.headers['if-none-match']
+        const stripWeak = (tag: string): string => tag.trim().replace(/^W\//i, '')
+        const matches =
+            typeof ifNoneMatch === 'string' &&
+            ifNoneMatch.split(',').some((tag) => stripWeak(tag) === stripWeak(etag))
+
+        response.setHeader('ETag', etag)
+        response.setHeader('Cache-Control', 'private, no-cache')
+
+        if (matches) {
+            response.status(304).end()
+            return
+        }
+
+        response.setHeader('Content-Type', 'application/json; charset=utf-8')
+        response.status(200).send(payloadJson)
     }
 
     @Get('/:slug')
