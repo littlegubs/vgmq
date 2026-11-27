@@ -26,19 +26,28 @@ export class AlternativeNameSubscriber implements EntitySubscriberInterface<Alte
     async afterInsert(event: InsertEvent<AlternativeName>): Promise<void> {
         if (event.entity.enabled) {
             await this.gameService.indexAlternativeName(event.entity)
+            await this.gameService.invalidateSearchIndexCache()
         }
     }
 
     async afterUpdate(event: UpdateEvent<AlternativeName>): Promise<void> {
-        if (event.updatedColumns.some((column) => column.propertyName === 'enabled')) {
+        const enabledUpdated = event.updatedColumns.some(
+            (column) => column.propertyName === 'enabled',
+        )
+        const nameUpdated = event.updatedColumns.some((column) => column.propertyName === 'name')
+
+        if (enabledUpdated) {
             if (event.entity?.enabled === false) {
                 await this.gameService.removeAlternativeName(event.entity as AlternativeName)
             } else if (event.entity?.enabled === true) {
                 await this.gameService.indexAlternativeName(event.entity as AlternativeName)
             }
         }
-        if (event.updatedColumns.some((column) => column.propertyName === 'name')) {
+        if (nameUpdated) {
             await this.gameService.updateAlternativeName(event.entity as AlternativeName)
+        }
+        if (enabledUpdated || nameUpdated) {
+            await this.gameService.invalidateSearchIndexCache()
         }
     }
     async beforeRemove(event: RemoveEvent<AlternativeName>): Promise<void> {
@@ -52,5 +61,6 @@ export class AlternativeNameSubscriber implements EntitySubscriberInterface<Alte
             return
         }
         await this.gameService.removeAlternativeName(alternativeName)
+        await this.gameService.invalidateSearchIndexCache()
     }
 }

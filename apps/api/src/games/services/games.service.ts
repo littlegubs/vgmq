@@ -1,10 +1,12 @@
 import * as path from 'path'
+import { createHash } from 'node:crypto'
 
 import { estypes } from '@elastic/elasticsearch'
-import { Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { ElasticsearchService } from '@nestjs/elasticsearch'
 import { InjectRepository } from '@nestjs/typeorm'
 import { extension } from 'mime-types'
+import { RedisClientType } from 'redis'
 import { Brackets, Repository } from 'typeorm'
 
 import { DiscordService } from '../../discord/discord.service'
@@ -20,14 +22,22 @@ import { GameToMusic } from '../entity/game-to-music.entity'
 import { Game } from '../entity/game.entity'
 import { Music } from '../entity/music.entity'
 import GameNameSearchBody from '../types/game-name-search-body.interface'
+import { CachedGameSearchIndex, GameSearchIndexPayload } from '../types/game-search-index.interface'
 import { Vibrant } from 'node-vibrant/node'
 import { StorageService } from '../../storage/storage.interface'
 import { PRIVATE_STORAGE, PUBLIC_STORAGE } from '../../storage/storage.constants'
 import { ConfigService } from '@nestjs/config'
 import { spawn } from 'child_process'
 
+export const SEARCH_INDEX_CACHE_KEY = 'games:search-index:v1'
+export const SEARCH_INDEX_CACHE_TTL_SECONDS = 300
+
+const compareCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 @Injectable()
 export class GamesService {
+    private readonly logger = new Logger(GamesService.name)
+
     constructor(
         @InjectRepository(Game) private gameRepository: Repository<Game>,
         @InjectRepository(Cover) private coverRepository: Repository<Cover>,
@@ -44,6 +54,7 @@ export class GamesService {
         @Inject(PUBLIC_STORAGE) private publicStorageService: StorageService,
         private discordService: DiscordService,
         private configService: ConfigService,
+        @Inject('RedisClient') private readonly redisClient: RedisClientType,
     ) {}
     async findByName(
         query: string,
@@ -135,6 +146,75 @@ export class GamesService {
             qb.offset(options?.skip)
         }
         return qb.getManyAndCount()
+    }
+
+    async getSearchIndex(): Promise<CachedGameSearchIndex> {
+        try {
+            const rawCached = await this.redisClient.get(SEARCH_INDEX_CACHE_KEY)
+            if (rawCached) {
+                const parsed = JSON.parse(rawCached) as Partial<CachedGameSearchIndex>
+                if (typeof parsed.etag === 'string' && typeof parsed.payloadJson === 'string') {
+                    return {
+                        etag: parsed.etag,
+                        payloadJson: parsed.payloadJson,
+                    }
+                }
+            }
+        } catch (error) {
+            this.logger.warn('Failed to read search index from Redis cache', error)
+        }
+
+        const [enabledGameRows, enabledAltNameRows, collectionRows] = await Promise.all([
+            this.gameRepository
+                .createQueryBuilder('g')
+                .select('g.name', 'name')
+                .where('g.enabled = 1')
+                .getRawMany<{ name: string }>(),
+            this.alternativeNameRepository
+                .createQueryBuilder('an')
+                .innerJoin('an.game', 'g')
+                .select('an.name', 'name')
+                .where('an.enabled = 1')
+                .andWhere('g.enabled = 1')
+                .getRawMany<{ name: string }>(),
+            this.collectionRepository
+                .createQueryBuilder('c')
+                .select('c.name', 'name')
+                .getRawMany<{ name: string }>(),
+        ])
+
+        const payload: GameSearchIndexPayload = {
+            games: Array.from(
+                new Set([
+                    ...enabledGameRows.map((row) => row.name),
+                    ...enabledAltNameRows.map((row) => row.name),
+                ]),
+            ).sort(compareCodeUnit),
+            collections: Array.from(new Set(collectionRows.map((row) => row.name))).sort(
+                compareCodeUnit,
+            ),
+        }
+        const payloadJson = JSON.stringify(payload)
+        const etag = `"${createHash('sha1').update(payloadJson).digest('hex')}"`
+        const cached: CachedGameSearchIndex = { etag, payloadJson }
+
+        try {
+            await this.redisClient.set(SEARCH_INDEX_CACHE_KEY, JSON.stringify(cached), {
+                EX: SEARCH_INDEX_CACHE_TTL_SECONDS,
+            })
+        } catch (error) {
+            this.logger.warn('Failed to write search index to Redis cache', error)
+        }
+
+        return cached
+    }
+
+    async invalidateSearchIndexCache(): Promise<void> {
+        try {
+            await this.redisClient.del(SEARCH_INDEX_CACHE_KEY)
+        } catch (error) {
+            this.logger.warn('Failed to invalidate search index Redis cache', error)
+        }
     }
 
     async getGamesIdsForUser(user: User): Promise<number[]> {
@@ -499,7 +579,9 @@ export class GamesService {
         })
     }
 
-    removeAlternativeName(alternativeName: AlternativeName): Promise<estypes.DeleteByQueryResponse> {
+    removeAlternativeName(
+        alternativeName: AlternativeName,
+    ): Promise<estypes.DeleteByQueryResponse> {
         return this.elasticsearchService.deleteByQuery({
             index: 'game_name',
             query: {
@@ -521,7 +603,9 @@ export class GamesService {
         })
     }
 
-    updateAlternativeName(alternativeName: AlternativeName): Promise<estypes.UpdateByQueryResponse> {
+    updateAlternativeName(
+        alternativeName: AlternativeName,
+    ): Promise<estypes.UpdateByQueryResponse> {
         return this.elasticsearchService.updateByQuery({
             index: 'game_name',
             script: {

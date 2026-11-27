@@ -4,6 +4,7 @@ import {
     EventSubscriber,
     InsertEvent,
     RemoveEvent,
+    UpdateEvent,
 } from 'typeorm'
 
 import { Collection } from '../entity/collection.entity'
@@ -24,11 +25,19 @@ export class CollectionSubscriber implements EntitySubscriberInterface<Collectio
 
     async afterInsert(event: InsertEvent<Collection>): Promise<void> {
         await this.gameService.indexCollectionName(event.entity)
+        await this.gameService.invalidateSearchIndexCache()
+    }
+
+    async afterUpdate(event: UpdateEvent<Collection>): Promise<void> {
+        if (event.updatedColumns.some((column) => column.propertyName === 'name')) {
+            await this.gameService.invalidateSearchIndexCache()
+        }
     }
 
     async beforeRemove(event: RemoveEvent<Collection>): Promise<void> {
         if (event.entity) {
             await this.gameService.removeCollectionName(event.entity)
+            await this.gameService.invalidateSearchIndexCache()
         }
     }
 }

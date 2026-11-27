@@ -32,6 +32,7 @@ async function bootstrap(): Promise<void> {
         origin: new RegExp(cors),
         credentials: true,
         maxAge: 3000,
+        exposedHeaders: ['ETag'],
     })
 
     const port = configService.get<number>('PORT')

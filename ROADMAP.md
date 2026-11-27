@@ -29,7 +29,7 @@ This document tracks the incremental modernization of the legacy VGMQ codebase (
 - [x] **1.4** Upgrade `apps/web` dependencies (sequential `ng update` 19 → 20 → 21 → **Angular 22.3.0** + `@angular/build`, **TypeScript 6.0.3**, `@types/node` v26, `jwt-decode` v4, `luxon` v3, `ngx-cookie-service` v22, `ngx-socket-io` v4.11, `mdb-angular-ui-kit` v11, `ng-apexcharts` v3 + `apexcharts` v8, `angular-cli-ghpages` v3, **ESLint 9** flat config + `angular-eslint` v22, dead dependency/config cleanup, and exact version pinning).
 
 ### Phase 2: Kill Elasticsearch -> Fuse.js + IndexedDB
-- [ ] **2.1** Add `GET /games/search-index` with ETag caching in `apps/api` (supporting games, alternative names, and collections for `allowCollectionAnswer`).
+- [x] **2.1** Add `GET /games/search-index` with ETag caching in `apps/api` (supporting games, alternative names, and collections for `allowCollectionAnswer`).
 - [ ] **2.2** Port `FuseWorker` (`fuse.js/worker`) + IndexedDB (`idb`) dataset cache into an Angular `GameSearchService` and wire `AnswerSelectComponent`.
 - [ ] **2.3** Remove `@nestjs/elasticsearch`, `@elastic/elasticsearch`, `populate-elasticsearch.ts`, and Elasticsearch calls in subscribers/docker-compose.
 
