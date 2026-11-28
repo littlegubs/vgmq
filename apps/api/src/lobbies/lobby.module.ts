@@ -18,37 +18,23 @@ import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
 import { PatreonService } from '../oauth/services/patreon.service'
 import { User } from '../users/user.entity'
 import { UsersService } from '../users/users.service'
-import { LobbyCollectionFilter } from './entities/lobby-collection-filter.entity'
-import { LobbyGenreFilter } from './entities/lobby-genre-filter.entity'
-import { LobbyMessage } from './entities/lobby-message.entity'
-import { LobbyMusic } from './entities/lobby-music.entity'
+import { ModerationService } from '../utils/moderation.service'
 import { LobbyReport } from './entities/lobby-report.entity'
-import { LobbyThemeFilter } from './entities/lobby-theme-filter.entity'
-import { LobbyUser } from './entities/lobby-user.entity'
-import { Lobby } from './entities/lobby.entity'
-import { LobbyFileGateway } from './lobby-file.gateway'
 import { LobbyListGateway } from './lobby-list.gateway'
 import { LobbyController } from './lobby.controller'
 import { LobbyGateway } from './lobby.gateway'
 import { LobbyProcessor } from './lobby.processor'
+import { LobbyStateModule } from './redis/lobby-state.module'
 import { LobbyMusicLoaderService } from './services/lobby-music-loader.service'
 import { LobbyUserService } from './services/lobby-user.service'
 import { LobbyService } from './services/lobby.service'
-import { LobbyUserSubscriber } from './subscribers/lobby-user.subscriber'
-import { LobbySubscriber } from './subscribers/lobby.subscriber'
-import { LobbyStatService } from './services/lobby-stat.service'
-import { LobbyMusicSubscriber } from './subscribers/lobby-music.subscriber'
-import { ModerationService } from '../utils/moderation.service'
 
 @Module({
     controllers: [LobbyController],
     imports: [
+        LobbyStateModule,
         TypeOrmModule.forFeature([
-            Lobby,
-            LobbyMessage,
             LobbyReport,
-            LobbyMusic,
-            LobbyUser,
             Game,
             GameToMusic,
             Music,
@@ -59,9 +45,6 @@ import { ModerationService } from '../utils/moderation.service'
             Collection,
             Genre,
             Theme,
-            LobbyCollectionFilter,
-            LobbyGenreFilter,
-            LobbyThemeFilter,
             OauthPatreon,
         ]),
         BullModule.registerQueue({
@@ -81,17 +64,13 @@ import { ModerationService } from '../utils/moderation.service'
         LobbyService,
         LobbyGateway,
         LobbyListGateway,
-        LobbyFileGateway,
         LobbyProcessor,
-        LobbySubscriber,
-        LobbyUserSubscriber,
-        LobbyMusicSubscriber,
         LobbyUserService,
         UsersService,
         LobbyMusicLoaderService,
         PatreonService,
-        LobbyStatService,
         ModerationService,
     ],
+    exports: [LobbyService, LobbyUserService, LobbyGateway, LobbyListGateway],
 })
 export class LobbyModule {}

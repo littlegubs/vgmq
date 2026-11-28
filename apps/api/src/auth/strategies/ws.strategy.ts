@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common'
 import { PassportStrategy } from '@nestjs/passport'
-import { InjectRepository } from '@nestjs/typeorm'
 import { Strategy } from 'passport-jwt'
 import { Socket } from 'socket.io'
-import { Repository } from 'typeorm'
 
-import { LobbyUser } from '../../lobbies/entities/lobby-user.entity'
+import { LobbyStateRepository } from '../../lobbies/redis/lobby-state.repository'
 import { User } from '../../users/user.entity'
 import { UsersService } from '../../users/users.service'
 
@@ -13,8 +11,7 @@ import { UsersService } from '../../users/users.service'
 export class WsStrategy extends PassportStrategy(Strategy, 'ws') {
     constructor(
         private usersService: UsersService,
-        @InjectRepository(LobbyUser)
-        private lobbyUserRepository: Repository<LobbyUser>,
+        private lobbyStateRepository: LobbyStateRepository,
     ) {
         super({
             jwtFromRequest: (req: Socket): string | null => {
@@ -30,18 +27,11 @@ export class WsStrategy extends PassportStrategy(Strategy, 'ws') {
     async validate(payload: { username: string }): Promise<User | null> {
         const user = await this.usersService.findByUsername(payload.username)
         if (user !== null) {
-            const lobbyUser = await this.lobbyUserRepository.findOne({
-                relations: {
-                    user: true,
-                },
-                where: {
-                    user: {
-                        id: user.id,
-                    },
-                },
-            })
+            const lobbyUser = await this.lobbyStateRepository.getUserByUserId(user.id)
             if (lobbyUser !== null) {
-                await this.lobbyUserRepository.save({ ...lobbyUser, toDisconnect: false })
+                await this.lobbyStateRepository.updateUser(lobbyUser.lobbyCode, user.id, {
+                    toDisconnect: false,
+                })
             }
         }
         return user

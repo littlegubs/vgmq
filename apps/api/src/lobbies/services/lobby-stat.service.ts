@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common'
 import { RedisClientType } from 'redis'
-import { Lobby } from '../entities/lobby.entity'
+import { RedisLobbyUser, RedisLobbyUserStats } from '../redis/lobby-redis.types'
 
 @Injectable()
 export class LobbyStatService {
@@ -47,47 +47,34 @@ export class LobbyStatService {
         } while (cursor !== '0')
     }
 
-    async retrieveResultData(lobby: Lobby) {
-        const average = (array: number[]) => array.reduce((a, b) => a + b) / array.length
+    async retrieveResultData(lobbyCode: string, lobbyUsers: RedisLobbyUser[]): Promise<void> {
+        const average = (array: number[]) => array.reduce((a, b) => a + b, 0) / array.length
 
-        let bestCorrectAnswer
-        let worstCorrectAnswer
-        let bestWrongAnswer
-        let worstWrongAnswer
-        let bestTries
-        let worstTries
-        let bestFirstTries
-        let worstFirstTries
-        let bestHint
-        let worstHint
-        let bestShortestTime
-        let worstShortestTime
-        let bestLongestTime
-        let worstLongestTime
-        let bestAverageTime
-        let worstAverageTime
+        let bestCorrectAnswer: number | undefined
+        let worstCorrectAnswer: number | undefined
+        let bestWrongAnswer: number | undefined
+        let worstWrongAnswer: number | undefined
+        let bestTries: number | undefined
+        let worstTries: number | undefined
+        let bestFirstTries: number | undefined
+        let worstFirstTries: number | undefined
+        let bestHint: number | undefined
+        let worstHint: number | undefined
+        let bestShortestTime: number | undefined
+        let worstShortestTime: number | undefined
+        let bestLongestTime: number | undefined
+        let worstLongestTime: number | undefined
+        let bestAverageTime: number | undefined
+        let worstAverageTime: number | undefined
 
-        for (const lobbyUser of lobby.lobbyUsers) {
-            const correct = await this.hget(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                'correct',
-            )
-            const wrong = await this.hget(`lobby${lobby.code}:stats:user:${lobbyUser.id}`, 'wrong')
-            const redisTries = await this.hget(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                'tries',
-            )
-            const redisFirstTries = await this.hget(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                'firstTry',
-            )
-            const redisHint = await this.hget(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                'hint',
-            )
-            const redisTimes = await this.lRange(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}:time`,
-            )
+        for (const lobbyUser of lobbyUsers) {
+            const statsKey = `lobby${lobbyCode}:stats:user:${lobbyUser.userId}`
+            const correct = await this.hget(statsKey, 'correct')
+            const wrong = await this.hget(statsKey, 'wrong')
+            const redisTries = await this.hget(statsKey, 'tries')
+            const redisFirstTries = await this.hget(statsKey, 'firstTry')
+            const redisHint = await this.hget(statsKey, 'hint')
+            const redisTimes = await this.lRange(`${statsKey}:time`)
             const times = redisTimes.map((time) => Number(time))
 
             const correctAnswers = correct ? Number(correct) : 0
@@ -121,6 +108,7 @@ export class LobbyStatService {
             if (worstFirstTries === undefined || worstFirstTries > firstTries) {
                 worstFirstTries = firstTries
             }
+
             const hint = redisHint ? Number(redisHint) : 0
             if (bestHint === undefined || bestHint > hint) {
                 bestHint = hint
@@ -138,6 +126,7 @@ export class LobbyStatService {
                     worstLongestTime = longestTime
                 }
             }
+
             const shortestTime = times.length > 0 ? Math.min(...times) : undefined
             if (shortestTime !== undefined) {
                 if (bestShortestTime === undefined || bestShortestTime > shortestTime) {
@@ -147,6 +136,7 @@ export class LobbyStatService {
                     worstShortestTime = shortestTime
                 }
             }
+
             const averageTime = times.length > 0 ? average(times) : undefined
             if (averageTime !== undefined) {
                 if (bestAverageTime === undefined || bestAverageTime > averageTime) {
@@ -156,6 +146,7 @@ export class LobbyStatService {
                     worstAverageTime = averageTime
                 }
             }
+
             lobbyUser.stats = {
                 correctAnswers: { value: correctAnswers },
                 wrongAnswers: { value: wrongAnswers },
@@ -167,110 +158,37 @@ export class LobbyStatService {
                 averageTime: { value: averageTime },
             }
         }
-        for (const lobbyUser of lobby.lobbyUsers) {
-            if (lobbyUser.stats.correctAnswers.value === bestCorrectAnswer) {
-                lobbyUser.stats.correctAnswers.color = 'best'
-            }
-            if (lobbyUser.stats.correctAnswers.value === worstCorrectAnswer) {
-                lobbyUser.stats.correctAnswers.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.correctAnswers.value === bestCorrectAnswer &&
-                lobbyUser.stats.correctAnswers.value === worstCorrectAnswer
-            ) {
-                lobbyUser.stats.correctAnswers.color = undefined
-            }
 
-            if (lobbyUser.stats.wrongAnswers.value === bestWrongAnswer) {
-                lobbyUser.stats.wrongAnswers.color = 'best'
+        const applyColors = (
+            stats: RedisLobbyUserStats,
+            key: keyof RedisLobbyUserStats,
+            best: number | undefined,
+            worst: number | undefined,
+        ) => {
+            const stat = stats[key]
+            if (stat.value === best) {
+                stat.color = 'best'
             }
-            if (lobbyUser.stats.wrongAnswers.value === worstWrongAnswer) {
-                lobbyUser.stats.wrongAnswers.color = 'worst'
+            if (stat.value === worst) {
+                stat.color = 'worst'
             }
-            if (
-                lobbyUser.stats.wrongAnswers.value === bestWrongAnswer &&
-                lobbyUser.stats.wrongAnswers.value === worstWrongAnswer
-            ) {
-                lobbyUser.stats.wrongAnswers.color = undefined
+            if (stat.value === best && stat.value === worst) {
+                stat.color = undefined
             }
+        }
 
-            if (lobbyUser.stats.tries.value === bestTries) {
-                lobbyUser.stats.tries.color = 'best'
+        for (const lobbyUser of lobbyUsers) {
+            if (!lobbyUser.stats) {
+                continue
             }
-            if (lobbyUser.stats.tries.value === worstTries) {
-                lobbyUser.stats.tries.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.tries.value === bestTries &&
-                lobbyUser.stats.tries.value === worstTries
-            ) {
-                lobbyUser.stats.tries.color = undefined
-            }
-
-            if (lobbyUser.stats.firstTries.value === bestFirstTries) {
-                lobbyUser.stats.firstTries.color = 'best'
-            }
-            if (lobbyUser.stats.firstTries.value === worstFirstTries) {
-                lobbyUser.stats.firstTries.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.firstTries.value === bestFirstTries &&
-                lobbyUser.stats.firstTries.value === worstFirstTries
-            ) {
-                lobbyUser.stats.firstTries.color = undefined
-            }
-
-            if (lobbyUser.stats.hint.value === bestHint) {
-                lobbyUser.stats.hint.color = 'best'
-            }
-            if (lobbyUser.stats.hint.value === worstHint) {
-                lobbyUser.stats.hint.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.hint.value === bestHint &&
-                lobbyUser.stats.hint.value === worstHint
-            ) {
-                lobbyUser.stats.hint.color = undefined
-            }
-
-            if (lobbyUser.stats.longestTime.value === bestLongestTime) {
-                lobbyUser.stats.longestTime.color = 'best'
-            }
-            if (lobbyUser.stats.longestTime.value === worstLongestTime) {
-                lobbyUser.stats.longestTime.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.longestTime.value === bestLongestTime &&
-                lobbyUser.stats.longestTime.value === worstLongestTime
-            ) {
-                lobbyUser.stats.longestTime.color = undefined
-            }
-
-            if (lobbyUser.stats.shortestTime.value === bestShortestTime) {
-                lobbyUser.stats.shortestTime.color = 'best'
-            }
-            if (lobbyUser.stats.shortestTime.value === worstShortestTime) {
-                lobbyUser.stats.shortestTime.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.shortestTime.value === bestShortestTime &&
-                lobbyUser.stats.shortestTime.value === worstShortestTime
-            ) {
-                lobbyUser.stats.shortestTime.color = undefined
-            }
-
-            if (lobbyUser.stats.averageTime.value === bestAverageTime) {
-                lobbyUser.stats.averageTime.color = 'best'
-            }
-            if (lobbyUser.stats.averageTime.value === worstAverageTime) {
-                lobbyUser.stats.averageTime.color = 'worst'
-            }
-            if (
-                lobbyUser.stats.averageTime.value === bestAverageTime &&
-                lobbyUser.stats.averageTime.value === worstAverageTime
-            ) {
-                lobbyUser.stats.averageTime.color = undefined
-            }
+            applyColors(lobbyUser.stats, 'correctAnswers', bestCorrectAnswer, worstCorrectAnswer)
+            applyColors(lobbyUser.stats, 'wrongAnswers', bestWrongAnswer, worstWrongAnswer)
+            applyColors(lobbyUser.stats, 'tries', bestTries, worstTries)
+            applyColors(lobbyUser.stats, 'firstTries', bestFirstTries, worstFirstTries)
+            applyColors(lobbyUser.stats, 'hint', bestHint, worstHint)
+            applyColors(lobbyUser.stats, 'longestTime', bestLongestTime, worstLongestTime)
+            applyColors(lobbyUser.stats, 'shortestTime', bestShortestTime, worstShortestTime)
+            applyColors(lobbyUser.stats, 'averageTime', bestAverageTime, worstAverageTime)
         }
     }
 }

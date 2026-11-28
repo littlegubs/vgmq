@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer'
-import { IsNotEmpty, IsNumber, Max, Min } from 'class-validator'
+import { IsBoolean, IsNotEmpty, IsNumber, IsOptional, Max, Min } from 'class-validator'
 
 import { LobbyFilterType } from '../entities/lobby-collection-filter.entity'
 import { LobbyDifficulties, LobbyGameModes, LobbyHintMode } from '../entities/lobby.entity'
@@ -45,6 +45,26 @@ export class LobbyCreateDto {
     showCorrectAnswersDuringGuessTime: boolean
     allowVoteSkipGuessing: boolean
     allowVoteSkipAnswerReveal: boolean
+
+    @IsOptional()
+    @IsBoolean()
+    filterByYear?: boolean
+
+    @IsOptional()
+    @IsNumber()
+    filterMinYear?: number
+
+    @IsOptional()
+    @IsNumber()
+    filterMaxYear?: number
+
+    @IsOptional()
+    @IsBoolean()
+    allowCollectionAnswer?: boolean
+
+    @IsOptional()
+    @IsNumber()
+    limitAllCollectionsTo?: number
 
     @IsNotEmpty()
     hintMode: LobbyHintMode

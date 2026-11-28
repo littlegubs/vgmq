@@ -20,30 +20,47 @@ import {
     WsException,
 } from '@nestjs/websockets'
 import { Queue } from 'bullmq'
-import { instanceToInstance } from 'class-transformer'
 import dayjs from 'dayjs'
+import { randomUUID } from 'node:crypto'
 import { Server } from 'socket.io'
-import { Brackets, DataSource, Not, Repository } from 'typeorm'
+import { Not, Repository } from 'typeorm'
 
 import { WsNotFoundExceptionFilter } from '../auth/exception-filter/ws-not-found.exception-filter'
 import { WsUnauthorizedExceptionFilter } from '../auth/exception-filter/ws-unauthorized.exception-filter'
+import { GameToMusic } from '../games/entity/game-to-music.entity'
+import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
 import { UsersService } from '../users/users.service'
 import { shuffle } from '../utils/utils'
-import { LobbyMusic } from './entities/lobby-music.entity'
-import { LobbyUser, LobbyUserRole, LobbyUserStatus } from './entities/lobby-user.entity'
-import { Lobby, LobbyHintMode, LobbyStatuses } from './entities/lobby.entity'
 import { InvalidPasswordException } from './exceptions/invalid-password.exception'
 import { MissingPasswordException } from './exceptions/missing-password.exception'
+import {
+    isAnswerCorrect,
+    toLobbyAnswerDto,
+    toLobbyDto,
+    toLobbyUserDto,
+} from './redis/lobby-redis.serializers'
+import {
+    LobbyHintMode,
+    LobbyJobPayload,
+    LobbyStatuses,
+    LobbyUserRole,
+    LobbyUserStatus,
+    RedisLobby,
+    RedisLobbyMessage,
+    RedisLobbyMusic,
+    RedisLobbyUser,
+} from './redis/lobby-redis.types'
+import { LobbyStateRepository } from './redis/lobby-state.repository'
 import { LobbyMusicLoaderService } from './services/lobby-music-loader.service'
-import { LobbyUserService } from './services/lobby-user.service'
-import { AuthenticatedSocket, WSAuthMiddleware } from './socket-middleware'
 import { LobbyStatService } from './services/lobby-stat.service'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
-import { GameToMusic } from '../games/entity/game-to-music.entity'
-import { LobbyMessage } from './entities/lobby-message.entity'
+import { LobbyUserService } from './services/lobby-user.service'
+import { LobbyService } from './services/lobby.service'
+import { AuthenticatedSocket, WSAuthMiddleware } from './socket-middleware'
 
-export function getHintModeGameNames(lobbyMusic: LobbyMusic): string[] {
-    return shuffle(lobbyMusic.hintModeGames.map((game) => game.name))
+export function getHintModeGameNames(
+    lobbyMusic: Pick<RedisLobbyMusic, 'hintModeGameNames'>,
+): string[] {
+    return shuffle([...lobbyMusic.hintModeGameNames])
 }
 
 @UseFilters(WsUnauthorizedExceptionFilter, WsNotFoundExceptionFilter)
@@ -57,57 +74,47 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
     server: Server
 
     constructor(
-        @InjectRepository(Lobby) private lobbyRepository: Repository<Lobby>,
-        @InjectRepository(LobbyMusic) private lobbyMusicRepository: Repository<LobbyMusic>,
-        @InjectRepository(LobbyUser) private lobbyUserRepository: Repository<LobbyUser>,
-        @InjectRepository(LobbyMessage) private lobbyMessageRepository: Repository<LobbyMessage>,
-        @InjectQueue('lobby') private lobbyQueue: Queue,
+        private readonly lobbyStateRepository: LobbyStateRepository,
+        @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         @Inject(forwardRef(() => LobbyMusicLoaderService))
-        private lobbyMusicLoaderService: LobbyMusicLoaderService,
+        private readonly lobbyMusicLoaderService: LobbyMusicLoaderService,
         @Inject(forwardRef(() => LobbyUserService))
-        private lobbyUserService: LobbyUserService,
+        private readonly lobbyUserService: LobbyUserService,
+        @Inject(forwardRef(() => LobbyService))
+        private readonly lobbyService: LobbyService,
         private readonly jwtService: JwtService,
         private readonly userService: UsersService,
-        private lobbyStatService: LobbyStatService,
-        @InjectRepository(OauthPatreon) private oAuthPatreonRepository: Repository<OauthPatreon>,
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        private dataSource: DataSource,
+        private readonly lobbyStatService: LobbyStatService,
+        @InjectRepository(OauthPatreon)
+        private readonly oAuthPatreonRepository: Repository<OauthPatreon>,
+        @InjectRepository(GameToMusic)
+        private readonly gameToMusicRepository: Repository<GameToMusic>,
     ) {}
 
     private readonly logger = new Logger(LobbyGateway.name)
+
+    private personalRoom(code: string, userId: number): string {
+        return `lobby:${code}:user:${userId}`
+    }
 
     @SubscribeMessage('join')
     async join(
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() body: { code: string; password: string | null },
     ): Promise<undefined> {
-        let lobby = await this.lobbyRepository.findOne({
-            relations: { lobbyUsers: { user: true }, bannedUsers: true },
-            where: {
-                code: body.code,
-            },
-        })
+        let lobby = await this.lobbyStateRepository.getLobby(body.code)
         if (lobby === null) {
             throw new NotFoundException()
         }
-        if (lobby.bannedUsers?.some((user) => user.id === client.user.id)) {
+        if (lobby.bannedUserIds.includes(client.user.id)) {
             throw new UnauthorizedException('Banned')
         }
-        let lobbyUser = await this.lobbyUserRepository.findOne({
-            relations: {
-                user: { patreonAccount: true },
-                lobby: true,
-            },
-            where: {
-                user: {
-                    id: client.user.id,
-                },
-            },
-        })
 
-        // if user was not connected or connected in another lobby, create a lobby user
-        if (lobbyUser === null || lobbyUser.lobby.id !== lobby.id) {
-            if (lobby.hasPassword) {
+        const existingLobbyUser = await this.lobbyStateRepository.getUserByUserId(client.user.id)
+        let lobbyUser: RedisLobbyUser
+
+        if (existingLobbyUser === null || existingLobbyUser.lobbyCode !== lobby.code) {
+            if (lobby.password !== null) {
                 if (body.password === null) {
                     throw new MissingPasswordException()
                 }
@@ -115,116 +122,144 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                     throw new InvalidPasswordException()
                 }
             }
-            if (lobbyUser) {
-                // remove user from previous lobby
-                await this.lobbyUserRepository.remove(lobbyUser)
-                await this.lobbyUserService.handlePlayerDisconnected(lobbyUser)
+            if (existingLobbyUser) {
+                await this.lobbyStateRepository.removeUser(
+                    existingLobbyUser.lobbyCode,
+                    client.user.id,
+                )
+                await this.lobbyUserService.handlePlayerDisconnected(existingLobbyUser)
             }
 
-            lobbyUser = this.lobbyUserRepository.create(
-                await this.lobbyUserRepository.save({
-                    lobby: lobby,
-                    user: client.user,
+            const now = new Date().toISOString()
+            lobbyUser = await this.lobbyStateRepository.saveUser(
+                {
+                    userId: client.user.id,
+                    lobbyCode: lobby.code,
+                    username: client.user.username,
+                    premium: client.user.premium,
                     role:
                         lobby.status === LobbyStatuses.Waiting || lobby.musicNumber === -1
                             ? LobbyUserRole.Player
                             : LobbyUserRole.Spectator,
-                    lastAnswerAt: new Date(),
-                }),
+                    points: 0,
+                    musicGuessedRight: 0,
+                    disconnected: false,
+                    toDisconnect: false,
+                    isReconnecting: false,
+                    status: null,
+                    answer: null,
+                    correctAnswer: null,
+                    tries: 0,
+                    playedTheGame: null,
+                    hintMode: false,
+                    keepHintMode: false,
+                    lastAnswerAt: now,
+                    voteSkip: false,
+                    createdAt: now,
+                    updatedAt: now,
+                    rev: 0,
+                },
+                lobby.custom,
             )
         } else {
-            // if user was previously in this lobby, set them connected
-            if (lobbyUser.lobby.id === lobby.id) {
-                await this.lobbyUserRepository.save({
-                    ...lobbyUser,
+            await this.lobbyQueue
+                .remove(`disconnect-${lobby.code}-${client.user.id}`)
+                .catch(() => undefined)
+            lobbyUser =
+                (await this.lobbyStateRepository.updateUser(lobby.code, client.user.id, {
                     disconnected: false,
                     isReconnecting: false,
+                    toDisconnect: false,
+                    username: client.user.username,
+                    premium: client.user.premium,
+                })) ?? existingLobbyUser
+        }
+
+        await this.lobbyUserService.handleUserJoinedPremium(lobby.code, client.user)
+
+        lobby = (await this.lobbyStateRepository.getLobby(body.code)) ?? lobby
+        const musicCount = await this.lobbyStateRepository.countMusics(lobby.code)
+
+        await client.join(lobby.code)
+        await client.join(this.personalRoom(lobby.code, client.user.id))
+        client.emit('lobbyJoined', toLobbyDto(lobby, musicCount))
+
+        if (lobby.hintMode === LobbyHintMode.Always || lobbyUser.hintMode) {
+            await this.showHintModeGames(lobby, lobbyUser, client, false)
+        }
+
+        if (
+            [LobbyStatuses.PlayingMusic, LobbyStatuses.AnswerReveal].includes(lobby.status) &&
+            lobby.currentLobbyMusicPosition !== null
+        ) {
+            const lobbyMusic = await this.lobbyStateRepository.getMusic(
+                lobby.code,
+                lobby.currentLobbyMusicPosition,
+            )
+            if (lobbyMusic !== null) {
+                if (lobby.status === LobbyStatuses.PlayingMusic) {
+                    this.playMusic(lobbyMusic, client)
+                }
+                if (lobby.status === LobbyStatuses.AnswerReveal) {
+                    this.sendAnswer(lobbyMusic, client)
+                }
+            }
+        }
+
+        if (!lobby.custom && lobby.musicNumber === -1 && lobby.status === LobbyStatuses.Waiting) {
+            let startedPublic = false
+            let nextGameSeq = lobby.gameSeq
+            await this.lobbyStateRepository.updateLobby(lobby.code, (current) => {
+                if (current.status !== LobbyStatuses.Waiting) {
+                    startedPublic = false
+                    return current
+                }
+                startedPublic = true
+                nextGameSeq = (current.gameSeq ?? 0) + 1
+                return {
+                    ...current,
+                    status: LobbyStatuses.Playing,
+                    gameSeq: nextGameSeq,
+                }
+            })
+            if (startedPublic) {
+                await this.lobbyQueue.add('bufferMusic', {
+                    lobbyCode: lobby.code,
+                    gameSeq: nextGameSeq,
                 })
             }
         }
-        // refresh lobby as it might be premium now
-        lobby = (await this.lobbyRepository.findOne({
-            relations: {
-                collectionFilters: true,
-                genreFilters: true,
-                themeFilters: true,
-                lobbyUsers: { user: true },
-            },
-            where: {
-                code: body.code,
-            },
-        })) as Lobby
-        await client.join(lobby.code)
-        await client.join(`lobbyUser${lobbyUser.id}`)
-        client.emit('lobbyJoined', instanceToInstance<Lobby>(lobby, { groups: ['lobby'] }))
-        if (lobby.hintMode === LobbyHintMode.Always || lobbyUser.hintMode) {
-            await this.showHintModeGames(lobbyUser, client, false)
-        }
-        if (
-            [LobbyStatuses.PlayingMusic.toString(), LobbyStatuses.AnswerReveal.toString()].includes(
-                lobby.status,
-            )
-        ) {
-            const lobbyMusic = await this.lobbyMusicRepository.findOne({
-                relations: {
-                    lobby: true,
-                    gameToMusic: {
-                        game: {
-                            cover: {
-                                colorPalette: true,
-                            },
-                        },
-                        music: true,
-                    },
-                    video: true,
-                    screenshots: true,
-                },
-                where: {
-                    lobby: { id: lobby.id },
-                    position: lobby.currentLobbyMusicPosition!,
-                },
-            })
-            if (lobbyMusic !== null) {
-                if (lobby.status === LobbyStatuses.PlayingMusic) this.playMusic(lobbyMusic, client)
-                if (lobby.status === LobbyStatuses.AnswerReveal) this.sendAnswer(lobbyMusic, client)
-            }
-        }
-        if (!lobby.custom && lobby.musicNumber === -1 && lobby.status === LobbyStatuses.Waiting) {
-            await this.lobbyRepository.save({ ...lobby, status: LobbyStatuses.Playing })
-            await this.lobbyQueue.add('bufferMusic', lobbyUser.lobby.code)
-        }
+
+        const lobbyUsers = await this.lobbyStateRepository.getUsers(lobby.code)
         if (lobby.status === LobbyStatuses.Result) {
-            await this.lobbyStatService.retrieveResultData(lobby)
-            await this.sendLobbyUsers(lobby, lobby.lobbyUsers, client)
-            await this.sendResultData(lobby)
+            await this.lobbyStatService.retrieveResultData(lobby.code, lobbyUsers)
+            await this.sendLobbyUsers(lobby.code, lobbyUsers, client)
+            await this.sendResultData(lobby.code, client)
+            lobbyUser = lobbyUsers.find((u) => u.userId === lobbyUser.userId) ?? lobbyUser
         } else {
-            await this.sendLobbyUsers(lobby, undefined, client)
+            await this.sendLobbyUsers(lobby.code, lobbyUsers, client)
         }
-        this.server.to(lobby.code).emit(
-            'lobbyUser',
-            instanceToInstance<LobbyUser>(lobbyUser, {
-                groups: ['wsLobby'],
-                strategy: 'excludeAll',
-            }),
-        )
+
+        this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(lobbyUser))
+        await this.lobbyService.broadcastLobbyList()
 
         return
     }
 
     @SubscribeMessage('play')
     async play(
-        @ConnectedSocket() client: AuthenticatedSocket,
+        @ConnectedSocket() _client: AuthenticatedSocket,
         @MessageBody() code: string,
     ): Promise<void> {
-        let lobby = await this.lobbyRepository.findOneBy({
-            code,
-        })
+        const lobby = await this.lobbyStateRepository.updateLobby(code, (current) => ({
+            ...current,
+            status: LobbyStatuses.Loading,
+        }))
         if (lobby === null) {
             throw new WsException('Not found')
         }
-        lobby = this.lobbyRepository.create({ ...lobby, status: LobbyStatuses.Loading })
-        await this.lobbyRepository.save(lobby)
         await this.sendUpdateToRoom(lobby.code)
+        await this.lobbyService.broadcastLobbyList()
         await this.lobbyMusicLoaderService.loadMusics(lobby)
     }
 
@@ -233,25 +268,31 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() message: string,
     ): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             throw new WsException('Not found')
         }
-        message = message.trim()
-        if (message !== '') {
-            void this.lobbyMessageRepository.save(
-                this.lobbyMessageRepository.create({
-                    content: message,
-                    user: lobbyUser.user,
-                    lobbyId: lobbyUser.lobby.id,
-                }),
-            )
-            this.emitChat(lobbyUser.lobby.code, lobbyUser.user.username, message)
+        const trimmed = typeof message === 'string' ? message.trim() : ''
+        if (trimmed !== '') {
+            const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+            if (lobby) {
+                const entry: RedisLobbyMessage = {
+                    id: randomUUID(),
+                    content: trimmed,
+                    user: {
+                        id: client.user.id,
+                        username: lobbyUser.username,
+                    },
+                    createdAt: new Date().toISOString(),
+                }
+                await this.lobbyStateRepository.appendMessage(lobby.sessionId, entry, lobby.custom)
+            }
+            this.emitChat(lobbyUser.lobbyCode, lobbyUser.username, trimmed)
         }
     }
 
     public emitChat(lobbyCode: string, username: string | null, message: string): void {
-        this.server.to(lobbyCode).emit('chat', { username: username, message })
+        this.server.to(lobbyCode).emit('chat', { username, message })
     }
 
     @SubscribeMessage('answer')
@@ -259,162 +300,122 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() answer: string,
     ): Promise<undefined> {
-        let lobbyUser = await this.lobbyUserRepository.findOne({
-            relations: ['lobby', 'user'],
-            where: {
-                user: {
-                    id: client.user.id,
-                },
-                role: Not(LobbyUserRole.Spectator),
-            },
-        })
-        if (!lobbyUser || lobbyUser.correctAnswer) {
+        let lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
+        if (!lobbyUser || lobbyUser.role === LobbyUserRole.Spectator || lobbyUser.correctAnswer) {
             throw new WsException('Not found')
         }
-        const lobby = lobbyUser.lobby
-        if (lobby === undefined || lobby.status !== LobbyStatuses.PlayingMusic) {
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (!lobby || lobby.status !== LobbyStatuses.PlayingMusic) {
             throw new WsException('Not found')
         }
 
+        const safeAnswer = typeof answer === 'string' ? answer : ''
+
         if (lobbyUser.hintMode) {
-            Object.assign(lobbyUser, { ...lobbyUser, answer })
-            await this.lobbyUserRepository.save(lobbyUser)
-            this.server.to(lobby.code).emit(
-                'lobbyUser',
-                instanceToInstance<LobbyUser>(lobbyUser, {
-                    groups: ['wsLobby'],
-                    strategy: 'excludeAll',
-                }),
-            )
+            lobbyUser = (await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, {
+                answer: safeAnswer,
+            })) ?? { ...lobbyUser, answer: safeAnswer }
+            this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(lobbyUser))
             return
         }
 
-        lobbyUser = await this.verifyAnswer(lobby, answer, lobbyUser)
+        lobbyUser = await this.verifyAnswer(lobby, safeAnswer, lobbyUser)
         if (lobbyUser.correctAnswer && !lobby.showCorrectAnswersDuringGuessTime) {
-            client.emit(
-                'lobbyUser',
-                instanceToInstance<LobbyUser>(lobbyUser, {
-                    groups: ['wsLobby'],
-                    strategy: 'excludeAll',
-                }),
-            )
+            client.emit('lobbyUser', toLobbyUserDto(lobbyUser))
         } else {
-            this.server.to(lobby.code).emit(
-                'lobbyUser',
-                instanceToInstance<LobbyUser>(lobbyUser, {
-                    groups: ['wsLobby'],
-                    strategy: 'excludeAll',
-                }),
-            )
+            this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(lobbyUser))
         }
 
         if (!lobbyUser.correctAnswer) {
-            await this.lobbyUserRepository.save({ ...lobbyUser, correctAnswer: null }) // set correct answer to null to prevent bugs
+            await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, {
+                correctAnswer: null,
+            })
         }
 
         return
     }
 
     public async verifyAnswer(
-        lobby: Lobby,
+        lobby: RedisLobby,
         answer: string,
-        lobbyUser: LobbyUser,
-    ): Promise<LobbyUser> {
-        const answerQuery = this.lobbyMusicRepository
-            .createQueryBuilder('lobbyMusic')
-            .innerJoinAndSelect('lobbyMusic.expectedAnswers', 'expectedAnswers')
-            .leftJoinAndSelect('expectedAnswers.alternativeNames', 'expectedAnswerAlternativeName')
-            .leftJoinAndSelect('lobbyMusic.gameToMusic', 'gameToMusic')
-            .leftJoinAndSelect('gameToMusic.game', 'game')
-            .andWhere('expectedAnswers.enabled = 1')
-            .andWhere('lobbyMusic.lobby = :lobby', { lobby: lobby.id })
-            .andWhere('lobbyMusic.position = :position', {
-                position: lobby.currentLobbyMusicPosition,
-            })
-            .andWhere(
-                new Brackets((qb) => {
-                    qb.orWhere('expectedAnswers.name LIKE :answer')
-                    qb.orWhere(
-                        new Brackets((qb4) => {
-                            qb4.andWhere('expectedAnswerAlternativeName.enabled = 1')
-                            qb4.andWhere('expectedAnswerAlternativeName.name LIKE :answer')
-                        }),
-                    )
-                    if (lobby.allowCollectionAnswer) {
-                        qb.orWhere('expectedAnswerCollection.name LIKE :answer')
-                    }
-                }),
-            )
-            .setParameter('answer', answer)
-            .setParameter('position', lobby.currentLobbyMusicPosition)
+        lobbyUser: RedisLobbyUser,
+        preloadedMusic?: RedisLobbyMusic,
+    ): Promise<RedisLobbyUser> {
+        const lobbyMusic =
+            preloadedMusic ??
+            (lobby.currentLobbyMusicPosition !== null
+                ? await this.lobbyStateRepository.getMusic(
+                      lobby.code,
+                      lobby.currentLobbyMusicPosition,
+                  )
+                : null)
 
-        if (lobby.allowCollectionAnswer) {
-            answerQuery.leftJoinAndSelect('expectedAnswers.collections', 'expectedAnswerCollection')
+        const isCorrect = lobbyMusic
+            ? isAnswerCorrect(lobbyMusic, answer, lobby.allowCollectionAnswer)
+            : false
+        const tries = lobbyUser.tries + 1
+        const lastAnswerAt = new Date().toISOString()
+
+        let pointsToWin = 0
+        if (isCorrect) {
+            pointsToWin = lobbyUser.hintMode ? 5 : 10 + (tries === 1 ? 5 : 0)
         }
-        const lobbyMusic = await answerQuery.getOne()
 
-        Object.assign(lobbyUser, {
+        const updatedUser = (await this.lobbyStateRepository.updateUser(
+            lobby.code,
+            lobbyUser.userId,
+            (current) => ({
+                ...current,
+                correctAnswer: isCorrect,
+                tries,
+                lastAnswerAt,
+                ...(isCorrect
+                    ? {
+                          points: current.points + pointsToWin,
+                          musicGuessedRight: current.musicGuessedRight + 1,
+                      }
+                    : {}),
+            }),
+        )) ?? {
             ...lobbyUser,
-            correctAnswer: !!lobbyMusic,
-            tries: lobbyUser.tries + 1,
-            lastAnswerAt: dayjs().toDate(),
-        })
-
-        if (lobbyUser.correctAnswer && lobbyMusic) {
-            let pointsToWin = 10
-            if (lobbyUser.tries === 1) pointsToWin += 5
-            Object.assign(lobbyUser, {
-                ...lobbyUser,
-                points: lobbyUser.points + (lobbyUser.hintMode ? 5 : pointsToWin),
-                musicGuessedRight: lobbyUser.musicGuessedRight + 1,
-            })
-
-            await this.lobbyUserRepository.save(lobbyUser)
+            correctAnswer: isCorrect,
+            tries,
+            lastAnswerAt,
+            points: lobbyUser.points + pointsToWin,
+            musicGuessedRight: lobbyUser.musicGuessedRight + (isCorrect ? 1 : 0),
         }
 
         if (lobby.custom) {
-            // Stats
-            void this.lobbyStatService.increment(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                lobbyUser.correctAnswer ? 'correct' : 'wrong',
-            )
-            void this.lobbyStatService.increment(
-                `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                'tries',
-            )
-            if (!lobbyUser.hintMode) {
-                if (lobbyUser.correctAnswer && lobbyMusic) {
-                    const timeToAnswer = dayjs(lobbyUser.lastAnswerAt).diff(
-                        dayjs(lobbyMusic.musicStartedPlayingAt),
-                        'ms',
-                    )
-                    void this.lobbyStatService.rpush(
-                        `lobby${lobby.code}:stats:user:${lobbyUser.id}:time`,
-                        timeToAnswer,
-                    )
+            const statsKey = `lobby${lobby.code}:stats:user:${lobbyUser.userId}`
+            void this.lobbyStatService.increment(statsKey, isCorrect ? 'correct' : 'wrong')
+            void this.lobbyStatService.increment(statsKey, 'tries')
 
-                    if (lobbyUser.tries === 1) {
-                        void this.lobbyStatService.increment(
-                            `lobby${lobby.code}:stats:user:${lobbyUser.id}`,
-                            'firstTry',
-                        )
-                    }
+            if (!lobbyUser.hintMode && isCorrect && lobbyMusic?.musicStartedPlayingAt) {
+                const timeToAnswer = Math.max(0, Date.now() - lobbyMusic.musicStartedPlayingAt)
+                void this.lobbyStatService.rpush(`${statsKey}:time`, timeToAnswer)
+
+                if (tries === 1) {
+                    void this.lobbyStatService.increment(statsKey, 'firstTry')
                 }
             }
         }
 
-        return lobbyUser
+        return updatedUser
     }
 
     @SubscribeMessage('restart')
     async restart(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyHostByUser(client.user)
+        const lobbyUser = await this.lobbyUserService.getLobbyHostByUserId(client.user.id)
         if (lobbyUser === null) {
             return
         }
-        await this.lobbyQueue.add('restart', lobbyUser.lobby.code, {
-            jobId: `lobby${lobbyUser.lobby.code}restartManual-${Date.now()}`,
-        })
+        await this.lobbyQueue.add(
+            'restart',
+            { lobbyCode: lobbyUser.lobbyCode },
+            {
+                jobId: `lobby-${lobbyUser.lobbyCode}-restartManual-${Date.now()}`,
+            },
+        )
     }
 
     @SubscribeMessage('kick')
@@ -422,20 +423,20 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() username: string,
     ): Promise<void> {
-        const lobbyHost = await this.lobbyUserService.getLobbyHostByUser(client.user)
+        const lobbyHost = await this.lobbyUserService.getLobbyHostByUserId(client.user.id)
         if (lobbyHost === null) {
             return
         }
         const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(
             username,
-            lobbyHost.lobby,
+            lobbyHost.lobbyCode,
         )
         if (!lobbyUser) {
             throw new WsException('Not found')
         }
-        await this.lobbyUserRepository.remove(lobbyUser)
+        await this.lobbyStateRepository.removeUser(lobbyHost.lobbyCode, lobbyUser.userId)
         await this.lobbyUserService.handlePlayerDisconnected(lobbyUser)
-        this.emitChat(lobbyHost.lobby.code, null, `${username} has been kicked.`)
+        this.emitChat(lobbyHost.lobbyCode, null, `${username} has been kicked.`)
     }
 
     @SubscribeMessage('ban')
@@ -443,351 +444,397 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() username: string,
     ): Promise<void> {
-        const lobbyHost = await this.lobbyUserService.getLobbyHostByUser(client.user)
+        const lobbyHost = await this.lobbyUserService.getLobbyHostByUserId(client.user.id)
         if (lobbyHost === null) {
             return
         }
         const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(
             username,
-            lobbyHost.lobby,
+            lobbyHost.lobbyCode,
         )
         if (!lobbyUser) {
             throw new WsException('Not found')
         }
 
-        const lobby = await this.lobbyRepository.findOne({
-            relations: { bannedUsers: true },
-            where: { id: lobbyHost.lobby.id },
-        })
+        await this.lobbyStateRepository.updateLobby(lobbyHost.lobbyCode, (current) => ({
+            ...current,
+            bannedUserIds: current.bannedUserIds.includes(lobbyUser.userId)
+                ? current.bannedUserIds
+                : [...current.bannedUserIds, lobbyUser.userId],
+        }))
 
-        if (lobby) {
-            if (!lobby.bannedUsers) {
-                lobby.bannedUsers = []
-            }
-            if (!lobby.bannedUsers.some((u) => u.id === lobbyUser.user.id)) {
-                lobby.bannedUsers.push(lobbyUser.user)
-                await this.lobbyRepository.save(lobby)
-            }
-        }
-
-        await this.lobbyUserRepository.remove(lobbyUser)
+        await this.lobbyStateRepository.removeUser(lobbyHost.lobbyCode, lobbyUser.userId)
         await this.lobbyUserService.handlePlayerDisconnected(lobbyUser)
-        this.emitChat(lobbyHost.lobby.code, null, `${username} has been banned.`)
+        this.emitChat(lobbyHost.lobbyCode, null, `${username} has been banned.`)
     }
 
     @SubscribeMessage('leave')
     async leave(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserRepository.findOne({
-            relations: {
-                user: true,
-            },
-            where: {
-                user: {
-                    id: client.user.id,
-                },
-            },
-        })
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             return
         }
-        await this.lobbyUserRepository.save({ ...lobbyUser, toDisconnect: true })
-        await this.lobbyQueue.add('disconnectUser', lobbyUser.id, { removeOnComplete: true })
+        await this.lobbyStateRepository.updateUser(lobbyUser.lobbyCode, client.user.id, {
+            toDisconnect: true,
+        })
+        await this.lobbyQueue.add(
+            'disconnectUser',
+            { lobbyCode: lobbyUser.lobbyCode, userId: client.user.id },
+            {
+                jobId: `disconnect-now-${lobbyUser.lobbyCode}-${client.user.id}-${Date.now()}`,
+                removeOnComplete: true,
+            },
+        )
     }
 
     @SubscribeMessage('readyToPlayMusic')
     async readyToPlayMusic(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserRepository.findOne({
-            relations: {
-                user: true,
-                lobby: true,
-            },
-            where: {
-                user: {
-                    id: client.user.id,
-                },
-            },
-        })
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
+            return
+        }
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
             return
         }
 
         // We do not care if the user is ready or not
-        if (lobbyUser.lobby.status === LobbyStatuses.PlayingMusic) {
-            Object.assign(lobbyUser, {
-                ...lobbyUser,
-                status: null,
-            })
-            await this.lobbyUserRepository.save(lobbyUser)
-            this.server.to(lobbyUser.lobby.code).emit(
-                'lobbyUser',
-                instanceToInstance<LobbyUser>(lobbyUser, {
-                    groups: ['wsLobby'],
-                    strategy: 'excludeAll',
-                }),
-            )
+        if (lobby.status === LobbyStatuses.PlayingMusic) {
+            const updatedUser = (await this.lobbyStateRepository.updateUser(
+                lobby.code,
+                lobbyUser.userId,
+                {
+                    status: null,
+                },
+            )) ?? { ...lobbyUser, status: null }
+            this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(updatedUser))
             return
         }
 
-        const updates = {
-            status: LobbyUserStatus.ReadyToPlayMusic,
-        }
-        Object.assign(lobbyUser, updates)
-        await this.lobbyUserRepository.update(lobbyUser.id, updates)
-        this.server.to(lobbyUser.lobby.code).emit(
-            'lobbyUser',
-            instanceToInstance<LobbyUser>(lobbyUser, {
-                groups: ['wsLobby'],
-                strategy: 'excludeAll',
-            }),
-        )
+        const updatedUser = (await this.lobbyStateRepository.updateUser(
+            lobby.code,
+            lobbyUser.userId,
+            {
+                status: LobbyUserStatus.ReadyToPlayMusic,
+            },
+        )) ?? { ...lobbyUser, status: LobbyUserStatus.ReadyToPlayMusic }
+        this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(updatedUser))
 
-        if (lobbyUser.lobby.status === LobbyStatuses.Buffering) {
-            if (await this.lobbyUserService.areAllUsersReadyToPlay(lobbyUser.lobby)) {
-                await this.lobbyQueue.add('playMusic', lobbyUser.lobby.code, {
-                    jobId: `lobby${lobbyUser.lobby.code}playMusicEveryoneReady`,
-                })
+        if (lobby.status === LobbyStatuses.Buffering) {
+            if (await this.lobbyUserService.areAllUsersReadyToPlay(lobby.code)) {
+                if (lobby.activeJobId) {
+                    await this.lobbyQueue.remove(lobby.activeJobId).catch(() => undefined)
+                }
+                const jobId = `lobby-${lobby.code}-playMusicEveryoneReady-${lobby.gameSeq}-${lobby.currentLobbyMusicPosition ?? 0}`
+                await this.lobbyQueue.add(
+                    'playMusic',
+                    { lobbyCode: lobby.code, gameSeq: lobby.gameSeq },
+                    { jobId },
+                )
             }
         }
     }
 
     @SubscribeMessage('enableHintMode')
     async enableHintMode(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        let lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             throw new WsException('Not found')
         }
-        if (lobbyUser.lobby.hintMode === LobbyHintMode.Disabled) {
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
+            throw new WsException('Not found')
+        }
+        if (lobby.hintMode === LobbyHintMode.Disabled) {
             throw new WsException('')
         }
         if (!lobbyUser.correctAnswer) {
-            lobbyUser = Object.assign(lobbyUser, { ...lobbyUser, hintMode: true })
-            await this.lobbyUserRepository.save(lobbyUser)
-            await this.showHintModeGames(lobbyUser, client)
+            const updatedUser = (await this.lobbyStateRepository.updateUser(
+                lobby.code,
+                lobbyUser.userId,
+                {
+                    hintMode: true,
+                },
+            )) ?? { ...lobbyUser, hintMode: true }
+            await this.showHintModeGames(lobby, updatedUser, client, true)
             void this.lobbyStatService.increment(
-                `lobby${lobbyUser.lobby.code}:stats:user:${lobbyUser.id}`,
+                `lobby${lobby.code}:stats:user:${lobbyUser.userId}`,
                 'hint',
             )
         } else {
-            await this.showHintModeGames(lobbyUser, client, false)
+            await this.showHintModeGames(lobby, lobbyUser, client, false)
         }
     }
 
     @SubscribeMessage('voteSkip')
     async voteSkip(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             throw new WsException('Not found')
         }
         if (lobbyUser.voteSkip) return
-        if (!this.canVoteSkip(lobbyUser)) return
 
-        const { lobby } = lobbyUser
-        if (lobby.isPaused) return
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
+            throw new WsException('Not found')
+        }
+        if (!this.canVoteSkip(lobby, lobbyUser) || lobby.isPaused) return
 
-        const voteSkip = (lobby.voteSkip += 1)
-        lobbyUser.voteSkip = true
-        await this.lobbyUserRepository.save(lobbyUser)
-        await this.lobbyRepository.save(lobby)
-        await this.sendLobbyUsers(lobby)
+        await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, { voteSkip: true })
+        const lobbyUsers = await this.lobbyStateRepository.getUsers(lobby.code)
+        const activePlayers = this.getActiveVoteSkipPlayers(lobbyUsers)
+        const voteSkipCount = activePlayers.filter((user) => user.voteSkip).length
+
+        await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
+            ...current,
+            voteSkip: voteSkipCount,
+        }))
+        await this.sendLobbyUsers(lobby.code, lobbyUsers)
         await this.sendUpdateToRoom(lobby.code)
-        if (voteSkip > lobby.lobbyUsers.length / 2) {
-            const queryRunner = this.dataSource.createQueryRunner()
-            await queryRunner.connect()
-            const lockName = `vote-skip-lobby-${lobby.code}`
-            try {
-                const result = await queryRunner.query('SELECT GET_LOCK(?, 0) as gotLock', [
-                    lockName,
-                ])
 
-                if (result[0].gotLock === 0) {
-                    console.log(`Lobby ${lobby.code} already skipping...`)
-                    return
-                }
-                lobby.voteSkip = 0
-                lobby.lobbyUsers.map((lu) => {
-                    lu.voteSkip = false
-                })
-                await this.lobbyRepository.save(lobby)
-                await this.lobbyUserRepository.save(lobby.lobbyUsers)
-                const delayedJobs = await this.lobbyQueue.getDelayed()
-                const jobToDelete = delayedJobs.filter((j) => {
-                    return (
-                        j.data === lobby.code ||
-                        (typeof j.data === 'object' &&
-                            j.data !== null &&
-                            (j.data as { lobbyCode?: string }).lobbyCode === lobby.code)
-                    )
-                })
-                if (jobToDelete.length > 0) {
-                    for (const job of jobToDelete) {
-                        await job.remove()
+        if (activePlayers.length > 0 && voteSkipCount > activePlayers.length / 2) {
+            const { acquired } = await this.lobbyStateRepository.withVoteSkipLock(
+                lobby.code,
+                async () => {
+                    const freshLobby = await this.lobbyStateRepository.getLobby(lobby.code)
+                    if (!freshLobby || freshLobby.isPaused) {
+                        return
                     }
-                    if (lobby.status === LobbyStatuses.PlayingMusic) {
-                        this.logger.log(`Skipped waiting for revealAnswer in lobby ${lobby.code}`)
+                    const freshUsers = await this.lobbyStateRepository.getUsers(freshLobby.code)
+                    const freshActivePlayers = this.getActiveVoteSkipPlayers(freshUsers)
+                    const freshVotes = freshActivePlayers.filter((user) => user.voteSkip).length
+                    if (
+                        freshActivePlayers.length === 0 ||
+                        freshVotes <= freshActivePlayers.length / 2
+                    ) {
+                        return
+                    }
+
+                    await this.lobbyStateRepository.updateLobby(freshLobby.code, (current) => ({
+                        ...current,
+                        voteSkip: 0,
+                        activeJobId: null,
+                    }))
+                    await this.lobbyStateRepository.updateAllUsers(freshLobby.code, (user) =>
+                        user.voteSkip ? { ...user, voteSkip: false } : null,
+                    )
+
+                    const jobsToRemove = await this.findDelayedJobsForLobby(freshLobby)
+                    if (jobsToRemove.length > 0) {
+                        for (const job of jobsToRemove) {
+                            await job.remove().catch(() => undefined)
+                        }
+                        const targetJobName =
+                            freshLobby.status === LobbyStatuses.PlayingMusic
+                                ? 'revealAnswer'
+                                : jobsToRemove[0]!.name
+                        this.logger.log(
+                            `Skipped waiting for ${targetJobName} in lobby ${freshLobby.code}`,
+                        )
                         await this.lobbyQueue.add(
-                            'revealAnswer',
-                            { lobbyCode: lobby.code, skipped: true },
+                            targetJobName,
                             {
-                                jobId: `lobby${lobby.code}RevealAnswerSkipped-${Date.now()}`,
+                                lobbyCode: freshLobby.code,
+                                skipped: true,
+                                gameSeq: freshLobby.gameSeq,
+                            },
+                            {
+                                jobId: `lobby-${freshLobby.code}-${targetJobName}Skipped-${Date.now()}`,
                             },
                         )
                     } else {
-                        this.logger.log(
-                            `Skipped waiting for ${jobToDelete[0]!.name} in lobby ${lobby.code}`,
-                        )
-                        await this.lobbyQueue.add(
-                            jobToDelete[0]!.name,
-                            { lobbyCode: lobby.code, skipped: true },
-                            {
-                                jobId: `lobby${lobby.code}${jobToDelete[0]!.name}Skipped-${Date.now()}`,
-                            },
-                        )
+                        await this.sendLobbyUsers(freshLobby.code)
+                        await this.sendUpdateToRoom(freshLobby.code)
                     }
-                }
-            } finally {
-                await queryRunner.query('SELECT RELEASE_LOCK(?)', [lockName])
-                await queryRunner.release()
+                },
+            )
+            if (!acquired) {
+                this.logger.debug(`Lobby ${lobby.code} already skipping...`)
             }
         }
     }
 
     @SubscribeMessage('unvoteSkip')
     async unvoteSkip(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             throw new WsException('Not found')
         }
         if (!lobbyUser.voteSkip) return
-        if (!this.canVoteSkip(lobbyUser)) return
-        const { lobby } = lobbyUser
 
-        lobby.voteSkip -= 1
-        lobbyUser.voteSkip = false
-        await this.lobbyUserRepository.save(lobbyUser)
-        await this.lobbyRepository.save(lobby)
-        await this.sendLobbyUsers(lobby)
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
+            throw new WsException('Not found')
+        }
+        if (!this.canVoteSkip(lobby, lobbyUser)) return
+
+        await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, {
+            voteSkip: false,
+        })
+        const lobbyUsers = await this.lobbyStateRepository.getUsers(lobby.code)
+        const voteSkipCount = this.getActiveVoteSkipPlayers(lobbyUsers).filter(
+            (user) => user.voteSkip,
+        ).length
+
+        await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
+            ...current,
+            voteSkip: voteSkipCount,
+        }))
+        await this.sendLobbyUsers(lobby.code, lobbyUsers)
         await this.sendUpdateToRoom(lobby.code)
     }
 
     @SubscribeMessage('pauseResume')
     async pause(@ConnectedSocket() client: AuthenticatedSocket): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
-        if (lobbyUser === null || lobbyUser.role !== LobbyUserRole.Host) {
+        const lobbyUser = await this.lobbyUserService.getLobbyHostByUserId(client.user.id)
+        if (lobbyUser === null) {
             throw new WsException('Not found')
         }
-        const { lobby } = lobbyUser
-        lobby.isPaused = !lobby.isPaused
-        if (lobby.isPaused) {
-            // 1. Fetch all delayed jobs in the queue
-            const delayedJobs = await this.lobbyQueue.getDelayed()
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
+            throw new WsException('Not found')
+        }
 
-            // 2. Find the specific job for this lobby
-            // (Since you nicely format your jobIds like `lobby${lobby.code}playMusic...`)
-            const nextLobbyDelayedJob = delayedJobs.find((job) =>
-                (job.id ?? job.opts.jobId)?.includes(`lobby${lobby.code}`),
-            )
+        const nextPaused = !lobby.isPaused
+        if (nextPaused) {
+            const delayedJobs = await this.findDelayedJobsForLobby(lobby)
+            const nextLobbyDelayedJob = delayedJobs[0]
 
             if (!nextLobbyDelayedJob) {
                 throw new Error(`Could not find delayed job, couldn't pause lobby ${lobby.code}`)
             }
-            // 3. Calculate the remaining delay
+
             const expectedExecutionTime =
                 nextLobbyDelayedJob.timestamp +
                 (nextLobbyDelayedJob.delay || nextLobbyDelayedJob.opts.delay || 0)
-            const remainingTime = expectedExecutionTime - Date.now()
+            const remainingTime = Math.max(expectedExecutionTime - Date.now(), 0)
 
-            // 4. Save the job info to the lobby
-            lobby.pausedJobName = nextLobbyDelayedJob.name
-            lobby.pausedJobRemainingDelay = Math.max(remainingTime, 0)
-
-            // 5. Remove the specific delayed job so it doesn't fire
             await nextLobbyDelayedJob.remove()
             this.logger.debug(`Saved ${remainingTime}ms delay for job ${nextLobbyDelayedJob.name}`)
+
+            const jobData: LobbyJobPayload =
+                typeof nextLobbyDelayedJob.data === 'object' && nextLobbyDelayedJob.data !== null
+                    ? (nextLobbyDelayedJob.data as LobbyJobPayload)
+                    : { lobbyCode: lobby.code, gameSeq: lobby.gameSeq }
+
+            await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
+                ...current,
+                isPaused: true,
+                pausedJobName: nextLobbyDelayedJob.name,
+                pausedJobRemainingDelay: remainingTime,
+                pausedJobData: jobData,
+                activeJobId: null,
+            }))
         } else {
+            let resumedJobId: string | null = null
             if (lobby.pausedJobName && lobby.pausedJobRemainingDelay !== null) {
-                await this.lobbyQueue.add(lobby.pausedJobName, lobby.code, {
+                resumedJobId = `lobby-${lobby.code}-${lobby.pausedJobName}-resumed-${Date.now()}`
+                const payload: LobbyJobPayload = lobby.pausedJobData ?? {
+                    lobbyCode: lobby.code,
+                    gameSeq: lobby.gameSeq,
+                }
+                await this.lobbyQueue.add(lobby.pausedJobName, payload, {
                     delay: lobby.pausedJobRemainingDelay,
-                    jobId: `lobby${lobby.code}${lobby.pausedJobName}Resumed-${Date.now()}`,
+                    jobId: resumedJobId,
                 })
                 this.logger.debug(
                     `Resuming ${lobby.pausedJobName} with ${lobby.pausedJobRemainingDelay}ms left.`,
                 )
             }
 
-            lobby.pausedJobName = null
-            lobby.pausedJobRemainingDelay = null
+            await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
+                ...current,
+                isPaused: false,
+                pausedJobName: null,
+                pausedJobRemainingDelay: null,
+                pausedJobData: null,
+                activeJobId: resumedJobId,
+            }))
         }
-        await this.lobbyRepository.save(lobby)
+
         await this.sendUpdateToRoom(lobby.code)
     }
 
-    private canVoteSkip(lobbyUser: LobbyUser): boolean {
-        const { lobby } = lobbyUser
+    private getActiveVoteSkipPlayers(lobbyUsers: RedisLobbyUser[]): RedisLobbyUser[] {
+        return lobbyUsers.filter(
+            (user) =>
+                user.role !== LobbyUserRole.Spectator && !user.disconnected && !user.toDisconnect,
+        )
+    }
+
+    private async findDelayedJobsForLobby(lobby: RedisLobby) {
+        if (lobby.activeJobId) {
+            const job = await this.lobbyQueue.getJob(lobby.activeJobId)
+            if (job && (await job.isDelayed())) {
+                return [job]
+            }
+        }
+
+        const delayedJobs = await this.lobbyQueue.getDelayed()
+        return delayedJobs.filter((j) => {
+            const jobId = j.id ?? j.opts.jobId
+            if (
+                jobId?.startsWith(`lobby-${lobby.code}-`) ||
+                jobId?.startsWith(`publicLobby-${lobby.code}-`) ||
+                jobId?.startsWith(`lobby${lobby.code}`)
+            ) {
+                return true
+            }
+            return (
+                j.data === lobby.code ||
+                (typeof j.data === 'object' &&
+                    j.data !== null &&
+                    (j.data as { lobbyCode?: string }).lobbyCode === lobby.code)
+            )
+        })
+    }
+
+    private canVoteSkip(lobby: RedisLobby, lobbyUser: RedisLobbyUser): boolean {
         if (lobbyUser.role === LobbyUserRole.Spectator) return false
         if (lobbyUser.disconnected || lobbyUser.toDisconnect) return false
-        if (
-            ![LobbyStatuses.PlayingMusic, LobbyStatuses.AnswerReveal].includes(
-                lobby.status as LobbyStatuses,
-            )
-        )
+        if (![LobbyStatuses.PlayingMusic, LobbyStatuses.AnswerReveal].includes(lobby.status)) {
             return false
-        if (lobby.status === LobbyStatuses.PlayingMusic && !lobby.allowVoteSkipGuessing)
+        }
+        if (lobby.status === LobbyStatuses.PlayingMusic && !lobby.allowVoteSkipGuessing) {
             return false
-        if (lobby.status === LobbyStatuses.AnswerReveal && !lobby.allowVoteSkipAnswerReveal)
+        }
+        if (lobby.status === LobbyStatuses.AnswerReveal && !lobby.allowVoteSkipAnswerReveal) {
             return false
+        }
 
         return true
     }
 
     private async showHintModeGames(
-        lobbyUser: LobbyUser,
+        lobby: RedisLobby,
+        lobbyUser: RedisLobbyUser,
         client: AuthenticatedSocket,
         emitToLobby = true,
     ): Promise<void> {
-        const lobbyMusic = await this.lobbyMusicRepository.findOne({
-            relations: {
-                lobby: true,
-                gameToMusic: {
-                    music: true,
-                },
-                hintModeGames: true,
-            },
-            where: {
-                lobby: {
-                    id: lobbyUser.lobby.id,
-                },
-                position: lobbyUser.lobby.currentLobbyMusicPosition!,
-            },
-        })
+        if (lobby.currentLobbyMusicPosition === null) {
+            return
+        }
+        const lobbyMusic = await this.lobbyStateRepository.getMusic(
+            lobby.code,
+            lobby.currentLobbyMusicPosition,
+        )
         if (lobbyMusic) {
             client.emit('hintModeGames', getHintModeGameNames(lobbyMusic))
             if (emitToLobby) {
-                this.server.to(lobbyUser.lobby.code).emit(
-                    'lobbyUser',
-                    instanceToInstance<LobbyUser>(lobbyUser, {
-                        groups: ['wsLobby'],
-                        strategy: 'excludeAll',
-                    }),
-                )
+                this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(lobbyUser))
             }
         }
     }
 
     public async showHintModeGamesToHintModeUsers(
-        lobbyMusic: LobbyMusic,
-        lobbyId: number,
+        lobbyMusic: RedisLobbyMusic,
+        lobbyCode: string,
     ): Promise<void> {
-        const lobbyUsers = await this.lobbyUserRepository.find({
-            where: {
-                lobby: {
-                    id: lobbyId,
-                },
-                hintMode: true,
-            },
-        })
-        if (lobbyUsers.length > 0) {
+        const lobbyUsers = await this.lobbyStateRepository.getUsers(lobbyCode)
+        const hintUsers = lobbyUsers.filter((user) => user.hintMode)
+        if (hintUsers.length > 0) {
             this.server
-                .to(lobbyUsers.map((lobbyUser) => `lobbyUser${lobbyUser.id}`))
+                .to(hintUsers.map((lobbyUser) => this.personalRoom(lobbyCode, lobbyUser.userId)))
                 .emit('hintModeGames', getHintModeGameNames(lobbyMusic))
         }
     }
@@ -797,22 +844,32 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @ConnectedSocket() client: AuthenticatedSocket,
         @MessageBody() bool: boolean,
     ): Promise<void> {
-        const lobbyUser = await this.lobbyUserService.getLobbyUserByUsername(client.user.username)
+        const lobbyUser = await this.lobbyUserService.getLobbyUserByUserId(client.user.id)
         if (lobbyUser === null) {
             throw new WsException('Not found')
         }
-        if (lobbyUser.lobby.hintMode === LobbyHintMode.Disabled) {
+        const lobby = await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
+        if (lobby === null) {
+            throw new WsException('Not found')
+        }
+        if (lobby.hintMode === LobbyHintMode.Disabled) {
             throw new WsException('')
         }
-        await this.lobbyUserRepository.save({ ...lobbyUser, keepHintMode: bool })
+        await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, {
+            keepHintMode: bool,
+        })
     }
 
     afterInit(): void {
-        const middle = WSAuthMiddleware(this.jwtService, this.userService, this.lobbyUserRepository)
+        const middle = WSAuthMiddleware(
+            this.jwtService,
+            this.userService,
+            this.lobbyStateRepository,
+        )
         this.server.use(middle)
     }
 
-    handleConnection(client: AuthenticatedSocket, ...args: any): any {
+    handleConnection(client: AuthenticatedSocket): void {
         client.on('disconnecting', async (reason) => {
             if (reason === 'server namespace disconnect') {
                 return
@@ -820,135 +877,106 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
             if (client.user === undefined) {
                 return
             }
-            const lobbyUser = await this.lobbyUserRepository.findOne({
-                relations: {
-                    user: true,
-                },
-                where: {
-                    user: {
-                        id: client.user.id,
-                    },
-                },
-            })
+            const lobbyUser = await this.lobbyStateRepository.getUserByUserId(client.user.id)
             if (lobbyUser === null) {
                 return
             }
             if (lobbyUser.isReconnecting) {
-                // don't disconnect if reconnecting
                 return
             }
-            await this.lobbyUserRepository.save({ ...lobbyUser, toDisconnect: true })
-            await this.lobbyQueue.add('disconnectUser', lobbyUser.id, {
-                delay: 30 * 1000, // 30 seconds
+            await this.lobbyStateRepository.updateUser(lobbyUser.lobbyCode, client.user.id, {
+                toDisconnect: true,
             })
+            await this.lobbyQueue.add(
+                'disconnectUser',
+                { lobbyCode: lobbyUser.lobbyCode, userId: client.user.id },
+                {
+                    delay: 30 * 1000, // 30 seconds
+                    jobId: `disconnect-${lobbyUser.lobbyCode}-${client.user.id}`,
+                },
+            )
         })
     }
 
     async sendUpdateToRoom(code: string): Promise<void> {
-        const lobby = await this.lobbyRepository.findOne({
-            relations: {
-                lobbyMusics: true,
-            },
-            where: { code },
-        })
+        const lobby = await this.lobbyStateRepository.getLobby(code)
         if (!lobby) return
-        this.server.to(lobby.code).emit(
-            'lobby',
-            instanceToInstance<Lobby>(lobby, {
-                groups: ['lobby'],
-                strategy: 'excludeAll',
-                excludeExtraneousValues: false,
-            }),
-        )
+        const musicCount = await this.lobbyStateRepository.countMusics(code)
+        this.server.to(lobby.code).emit('lobby', toLobbyDto(lobby, musicCount))
     }
 
-    sendLobbyError(lobby: Lobby, message: string): void {
-        this.server.to(lobby.code).emit('error', message)
+    sendLobbyError(lobbyCode: string, message: string): void {
+        this.server.to(lobbyCode).emit('error', message)
     }
 
-    sendCurrentLobbyMusicToLoad(lobby: Lobby): void {
-        this.server.to(lobby.code).emit('currentRoundBufferReady')
+    sendCurrentLobbyMusicToLoad(lobbyCode: string): void {
+        this.server.to(lobbyCode).emit('currentRoundBufferReady')
     }
 
-    playMusic(lobbyMusic: LobbyMusic, client?: AuthenticatedSocket): void {
+    playMusic(lobbyMusic: RedisLobbyMusic, client?: AuthenticatedSocket): void {
         if (client) {
+            const musicFinishesIn =
+                lobbyMusic.musicFinishPlayingAt !== null
+                    ? dayjs(lobbyMusic.musicFinishPlayingAt).diff(dayjs(), 'seconds')
+                    : 0
             client.emit('currentLobbyMusic', {
                 contributeToMissingData: lobbyMusic.contributeToMissingData,
-                musicFinishesIn: dayjs(lobbyMusic.musicFinishPlayingAt).diff(dayjs(), 'seconds'),
+                musicFinishesIn,
             })
         } else {
-            this.server.to(lobbyMusic.lobby.code).emit('currentLobbyMusic', {
+            this.server.to(lobbyMusic.lobbyCode).emit('currentLobbyMusic', {
                 contributeToMissingData: lobbyMusic.contributeToMissingData,
             })
         }
     }
 
-    sendLobbyClosed(lobby: Lobby): void {
-        this.server.in(lobby.code).disconnectSockets()
+    sendLobbyClosed(lobbyCode: string): void {
+        this.server.in(lobbyCode).disconnectSockets()
     }
 
-    sendLobbyStartBuffer(lobby: Lobby): void {
-        this.server.to(lobby.code).emit('lobbyStartBuffer')
+    sendLobbyStartBuffer(lobbyCode: string): void {
+        this.server.to(lobbyCode).emit('lobbyStartBuffer')
     }
 
-    sendLobbyBufferEnd(lobby: Lobby): void {
-        this.server.to(lobby.code).emit('lobbyBufferEnd')
+    sendLobbyBufferEnd(lobbyCode: string): void {
+        this.server.to(lobbyCode).emit('lobbyBufferEnd')
     }
 
     async sendLobbyUsers(
-        lobby: Lobby,
-        lobbyUsers?: LobbyUser[],
+        lobbyCode: string,
+        lobbyUsers?: RedisLobbyUser[],
         client?: AuthenticatedSocket,
     ): Promise<void> {
-        if (!lobbyUsers) {
-            lobbyUsers = await this.lobbyUserRepository.find({
-                relations: {
-                    lobby: true,
-                    user: { patreonAccount: true },
-                },
-                where: {
-                    lobby: {
-                        id: lobby.id,
-                    },
-                },
-            })
-        }
-        const receiver = client ?? this.server.to(lobby.code)
+        const users = lobbyUsers ?? (await this.lobbyStateRepository.getUsers(lobbyCode))
+        const receiver = client ?? this.server.to(lobbyCode)
         receiver.emit(
             'lobbyUsers',
-            instanceToInstance<LobbyUser[]>(lobbyUsers, {
-                groups: ['wsLobby'],
-                strategy: 'excludeAll',
-            }),
+            users.map((user) => toLobbyUserDto(user)),
         )
     }
 
-    sendAnswer(lobbyMusic: LobbyMusic, client?: AuthenticatedSocket): void {
-        const data = instanceToInstance<LobbyMusic>(lobbyMusic, {
-            strategy: 'excludeAll',
-            groups: ['lobby-answer-reveal'],
-        })
+    sendAnswer(lobbyMusic: RedisLobbyMusic, client?: AuthenticatedSocket): void {
+        const data = toLobbyAnswerDto(lobbyMusic)
         if (client) {
             client.emit('lobbyAnswer', data)
         } else {
-            this.server.to(lobbyMusic.lobby.code).emit('lobbyAnswer', data)
+            this.server.to(lobbyMusic.lobbyCode).emit('lobbyAnswer', data)
         }
     }
-    sendLobbyReset(lobby: Lobby): void {
-        this.server
-            .to(lobby.code)
-            .emit('lobbyReset', instanceToInstance<Lobby>(lobby, { groups: ['lobby'] }))
+
+    sendLobbyReset(lobby: RedisLobby, musicCount = 0): void {
+        this.server.to(lobby.code).emit('lobbyReset', toLobbyDto(lobby, musicCount))
     }
 
-    sendLobbyToast(lobby: Lobby, message: string): void {
-        this.server.to(lobby.code).emit('lobbyToast', message)
+    sendLobbyToast(lobbyCode: string, message: string): void {
+        this.server.to(lobbyCode).emit('lobbyToast', message)
     }
 
-    sendLobbyLoadProgress(lobby: Lobby, message: number | string | undefined): void {
-        this.server.to(lobby.code).emit('lobbyLoadProgress', message)
+    sendLobbyLoadProgress(lobbyCode: string, message: number | string | undefined): void {
+        this.server.to(lobbyCode).emit('lobbyLoadProgress', message)
     }
 
-    async sendResultData(lobby: Lobby) {
+    async sendResultData(lobbyCode: string, client?: AuthenticatedSocket): Promise<void> {
         const patreons = await this.oAuthPatreonRepository.find({
             relations: { user: true },
             where: { currentlyEntitledTiers: Not('') },
@@ -962,14 +990,14 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
             .innerJoin('gtm.addedBy', 'user')
             .groupBy('user.username')
             .orderBy('contributions', 'DESC')
-            .getRawMany()
+            .getRawMany<{ username: string }>()
 
-        // SELECT count(*), addedById, username FROM vgmq.game_to_music join vgmq.user on user.id = addedById group by addedById;
         const data = {
             patreons: patreons.map((patreon) => patreon.user.username),
             databaseContributors: databaseContributors.map((contributor) => contributor.username),
         }
 
-        this.server.to(lobby.code).emit('result', data)
+        const receiver = client ?? this.server.to(lobbyCode)
+        receiver.emit('result', data)
     }
 }

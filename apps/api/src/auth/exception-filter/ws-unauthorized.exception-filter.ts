@@ -1,17 +1,12 @@
 import { ArgumentsHost, Catch, UnauthorizedException } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
 import { BaseWsExceptionFilter } from '@nestjs/websockets'
-import { Repository } from 'typeorm'
 
-import { LobbyUser } from '../../lobbies/entities/lobby-user.entity'
+import { LobbyStateRepository } from '../../lobbies/redis/lobby-state.repository'
 import { AuthenticatedSocket } from '../../lobbies/socket-middleware'
 
 @Catch(UnauthorizedException)
 export class WsUnauthorizedExceptionFilter extends BaseWsExceptionFilter {
-    constructor(
-        @InjectRepository(LobbyUser)
-        private lobbyUserRepository: Repository<LobbyUser>,
-    ) {
+    constructor(private readonly lobbyStateRepository: LobbyStateRepository) {
         super()
     }
 
@@ -20,17 +15,9 @@ export class WsUnauthorizedExceptionFilter extends BaseWsExceptionFilter {
 
         const [socket] = host.getArgs<[AuthenticatedSocket]>()
         if (socket.user !== undefined) {
-            const lobbyUser = await this.lobbyUserRepository.findOne({
-                relations: ['user'],
-                where: {
-                    user: {
-                        id: socket.user.id,
-                    },
-                },
-            })
+            const lobbyUser = await this.lobbyStateRepository.getUserByUserId(socket.user.id)
             if (lobbyUser !== null) {
-                await this.lobbyUserRepository.save({
-                    ...lobbyUser,
+                await this.lobbyStateRepository.updateUser(lobbyUser.lobbyCode, socket.user.id, {
                     isReconnecting: true,
                 })
             }

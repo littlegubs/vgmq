@@ -84,6 +84,17 @@ export class UsersService {
             .getOne()
     }
 
+    async userHasPlayedTheGameById(userId: number, gameId: number): Promise<boolean> {
+        const user = await this.userRepository
+            .createQueryBuilder('user')
+            .innerJoin('user.games', 'game')
+            .andWhere('game.id = :gameId', { gameId })
+            .andWhere('user.id = :id', { id: userId })
+            .getOne()
+
+        return user !== null
+    }
+
     async isUserPremium(user: User, refreshData = false): Promise<boolean> {
         let oauthPatreon = user.patreonAccount
             ? await this.oAuthPatreonRepository.findOne({
