@@ -5,7 +5,7 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
-import { LobbyUser } from '../lobbies/entities/lobby-user.entity'
+import { LobbyStateModule } from '../lobbies/redis/lobby-state.module'
 import { UserExistsRule } from '../users/unique.validator'
 import { User } from '../users/user.entity'
 import { UsersModule } from '../users/users.module'
@@ -33,8 +33,9 @@ import { WsStrategy } from './strategies/ws.strategy'
             },
         }),
         forwardRef(() => UsersModule),
+        LobbyStateModule,
         HttpModule,
-        TypeOrmModule.forFeature([LobbyUser, User]),
+        TypeOrmModule.forFeature([User]),
     ],
     providers: [
         AuthService,

@@ -11,6 +11,7 @@ import { Lobby } from '../entities/lobby.entity'
 import { LobbyMessage } from '../entities/lobby-message.entity'
 import { LobbyReport, ReportStatus } from '../entities/lobby-report.entity'
 import { LobbyListGateway } from '../lobby-list.gateway'
+import { LobbyListDto } from '../redis/lobby-redis.types'
 import { LobbyStatService } from '../services/lobby-stat.service'
 
 @EventSubscriber()
@@ -29,13 +30,17 @@ export class LobbySubscriber implements EntitySubscriberInterface<Lobby> {
 
     async afterInsert(event: InsertEvent<Lobby>): Promise<void> {
         this.lobbyListGateway.sendLobbyList(
-            await event.manager.find(Lobby, { relations: { lobbyUsers: true, lobbyMusics: true } }),
+            (await event.manager.find(Lobby, {
+                relations: { lobbyUsers: true, lobbyMusics: true },
+            })) as unknown as LobbyListDto[],
         )
     }
 
     async afterUpdate(event: UpdateEvent<Lobby>): Promise<void> {
         this.lobbyListGateway.sendLobbyList(
-            await event.manager.find(Lobby, { relations: { lobbyUsers: true, lobbyMusics: true } }),
+            (await event.manager.find(Lobby, {
+                relations: { lobbyUsers: true, lobbyMusics: true },
+            })) as unknown as LobbyListDto[],
         )
     }
 
@@ -51,7 +56,9 @@ export class LobbySubscriber implements EntitySubscriberInterface<Lobby> {
             }
         }
         this.lobbyListGateway.sendLobbyList(
-            await event.manager.find(Lobby, { relations: { lobbyUsers: true, lobbyMusics: true } }),
+            (await event.manager.find(Lobby, {
+                relations: { lobbyUsers: true, lobbyMusics: true },
+            })) as unknown as LobbyListDto[],
         )
     }
 }

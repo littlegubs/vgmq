@@ -1,11 +1,10 @@
 import { UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { Socket } from 'socket.io'
-import { Repository } from 'typeorm'
 
 import { User } from '../users/user.entity'
 import { UsersService } from '../users/users.service'
-import { LobbyUser } from './entities/lobby-user.entity'
+import { LobbyStateRepository } from './redis/lobby-state.repository'
 
 export class AuthenticatedSocket extends Socket {
     user: User
@@ -15,7 +14,7 @@ export type SocketMiddleware = (socket: Socket, next: (err?: Error) => void) => 
 export const WSAuthMiddleware = (
     jwtService: JwtService,
     userService: UsersService,
-    lobbyUserRepository: Repository<LobbyUser>,
+    lobbyStateRepository: LobbyStateRepository,
 ): SocketMiddleware => {
     return async (socket: Socket, next): Promise<void> => {
         try {
@@ -25,25 +24,18 @@ export const WSAuthMiddleware = (
             const user = await userService.findByUsername(jwtPayload.username)
 
             if (user !== null) {
-                const lobbyUser = await lobbyUserRepository.findOne({
-                    relations: {
-                        user: { patreonAccount: true },
-                    },
-                    where: {
-                        user: {
-                            id: user.id,
-                        },
-                    },
-                })
+                const lobbyUser = await lobbyStateRepository.getUserByUserId(user.id)
                 if (lobbyUser !== null) {
-                    await lobbyUserRepository.save({ ...lobbyUser, toDisconnect: false })
+                    await lobbyStateRepository.updateUser(lobbyUser.lobbyCode, user.id, {
+                        toDisconnect: false,
+                    })
                 }
                 ;(socket as AuthenticatedSocket).user = user
                 next()
             } else {
                 next(new UnauthorizedException())
             }
-        } catch (error) {
+        } catch {
             next(new UnauthorizedException())
         }
     }

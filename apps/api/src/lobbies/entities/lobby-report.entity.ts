@@ -8,6 +8,16 @@ import {
 } from 'typeorm'
 import { User } from '../../users/user.entity'
 
+export interface LobbyReportMessage {
+    id: string
+    content: string
+    user: {
+        id: number
+        username: string
+    }
+    createdAt: string
+}
+
 export enum ReportStatus {
     Pending = 'pending',
     Banned = 'banned',
@@ -27,6 +37,9 @@ export class LobbyReport {
 
     @Column()
     lobbyId: number
+
+    @Column({ type: 'json', nullable: true })
+    messages: LobbyReportMessage[] | null
 
     @Column({ type: 'enum', enum: ReportStatus, default: ReportStatus.Pending })
     status: ReportStatus

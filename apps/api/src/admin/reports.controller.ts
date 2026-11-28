@@ -1,38 +1,54 @@
 import {
     Controller,
+    Delete,
     Get,
+    HttpCode,
+    NotFoundException,
     Param,
     Post,
-    Delete,
-    UseGuards,
-    NotFoundException,
-    HttpCode,
     Req,
+    UseGuards,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
+import type { Request } from 'express'
 import { Repository } from 'typeorm'
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { RolesGuard } from '../users/roles.guard'
-import { Roles } from '../users/roles.decorator'
+import {
+    LobbyReport,
+    LobbyReportMessage,
+    ReportStatus,
+} from '../lobbies/entities/lobby-report.entity'
+import { LobbyStateRepository } from '../lobbies/redis/lobby-state.repository'
 import { Role } from '../users/role.enum'
-import { LobbyReport, ReportStatus } from '../lobbies/entities/lobby-report.entity'
-import { LobbyMessage } from '../lobbies/entities/lobby-message.entity'
+import { Roles } from '../users/roles.decorator'
+import { RolesGuard } from '../users/roles.guard'
 import { User } from '../users/user.entity'
-import { Request } from 'express'
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('admin/reports')
 export class ReportsController {
     constructor(
-        @InjectRepository(LobbyReport) private lobbyReportRepository: Repository<LobbyReport>,
-        @InjectRepository(LobbyMessage) private lobbyMessageRepository: Repository<LobbyMessage>,
-        @InjectRepository(User) private userRepository: Repository<User>,
+        @InjectRepository(LobbyReport)
+        private readonly lobbyReportRepository: Repository<LobbyReport>,
+        @InjectRepository(User) private readonly userRepository: Repository<User>,
+        private readonly lobbyStateRepository: LobbyStateRepository,
     ) {}
 
     @Roles(Role.Admin, Role.SuperAdmin)
     @Get('')
     async getAllReports(): Promise<LobbyReport[]> {
         return this.lobbyReportRepository.find({
+            select: {
+                id: true,
+                lobbyId: true,
+                status: true,
+                createdAt: true,
+                updatedAt: true,
+                reporter: { id: true, username: true },
+                reported: { id: true, username: true },
+                updatedBy: { id: true, username: true },
+            },
             relations: ['reporter', 'reported', 'updatedBy'],
             order: { createdAt: 'DESC' },
         })
@@ -40,17 +56,20 @@ export class ReportsController {
 
     @Roles(Role.Admin, Role.SuperAdmin)
     @Get(':id/messages')
-    async getReportMessages(@Param('id') id: number): Promise<LobbyMessage[]> {
+    async getReportMessages(@Param('id') id: number): Promise<LobbyReportMessage[]> {
         const report = await this.lobbyReportRepository.findOneBy({ id })
         if (!report) {
             throw new NotFoundException('Report not found')
         }
 
-        return this.lobbyMessageRepository.find({
-            where: { lobbyId: report.lobbyId },
-            relations: ['user'],
-            order: { createdAt: 'ASC' },
-        })
+        if (report.status === ReportStatus.Pending) {
+            const liveMessages = await this.lobbyStateRepository.getMessages(report.lobbyId)
+            if (liveMessages.length > (report.messages?.length ?? 0)) {
+                return liveMessages
+            }
+        }
+
+        return report.messages ?? []
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)
@@ -63,20 +82,10 @@ export class ReportsController {
             throw new NotFoundException('Report not found')
         }
 
-        // Update the report instead of deleting
         report.status = ReportStatus.Denied
         report.updatedBy = user
+        report.messages = null
         await this.lobbyReportRepository.save(report)
-
-        // Check if there are other pending reports for this lobby before deleting messages
-        const hasPendingReports =
-            (await this.lobbyReportRepository.count({
-                where: { lobbyId: report.lobbyId, status: ReportStatus.Pending },
-            })) > 0
-
-        if (!hasPendingReports) {
-            await this.lobbyMessageRepository.delete({ lobbyId: report.lobbyId })
-        }
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)
@@ -120,15 +129,5 @@ export class ReportsController {
         report.status = ReportStatus.Banned
         report.updatedBy = user
         await this.lobbyReportRepository.save(report)
-
-        // Check if there are other pending reports for this lobby before deleting messages
-        const hasPendingReports =
-            (await this.lobbyReportRepository.count({
-                where: { lobbyId: report.lobbyId, status: ReportStatus.Pending },
-            })) > 0
-
-        if (!hasPendingReports) {
-            await this.lobbyMessageRepository.delete({ lobbyId: report.lobbyId })
-        }
     }
 }

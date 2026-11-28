@@ -3,31 +3,25 @@ import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { File } from '../entity/file.entity'
-import { LobbyMusic } from '../lobbies/entities/lobby-music.entity'
-import { LobbyUser } from '../lobbies/entities/lobby-user.entity'
-import { Lobby } from '../lobbies/entities/lobby.entity'
-import { User } from '../users/user.entity'
-import { SystemController } from './system.controller'
-import { AdminController } from './admin.controller'
-import { ReportsController } from './reports.controller'
 import { LobbyReport } from '../lobbies/entities/lobby-report.entity'
-import { LobbyMessage } from '../lobbies/entities/lobby-message.entity'
+import { LobbyModule } from '../lobbies/lobby.module'
+import { LobbyStateModule } from '../lobbies/redis/lobby-state.module'
+import { User } from '../users/user.entity'
+import { AdminController } from './admin.controller'
+import { ReportsRetentionService } from './reports-retention.service'
+import { ReportsController } from './reports.controller'
+import { SystemController } from './system.controller'
 
 @Module({
     controllers: [AdminController, SystemController, ReportsController],
     imports: [
-        TypeOrmModule.forFeature([
-            File,
-            User,
-            Lobby,
-            LobbyMusic,
-            LobbyUser,
-            LobbyReport,
-            LobbyMessage,
-        ]),
+        LobbyStateModule,
+        LobbyModule,
+        TypeOrmModule.forFeature([File, User, LobbyReport]),
         BullModule.registerQueue({
             name: 'lobby',
         }),
     ],
+    providers: [ReportsRetentionService],
 })
 export class AdminModule {}
