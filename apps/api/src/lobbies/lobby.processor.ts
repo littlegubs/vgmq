@@ -80,7 +80,7 @@ export class LobbyProcessor extends WorkerHost {
         let lobby = await this.lobbyStateRepository.getLobby(lobbyCode)
         if (
             lobby === null ||
-            ![LobbyStatuses.Playing, LobbyStatuses.AnswerReveal].includes(lobby.status)
+            (lobby.status !== LobbyStatuses.Playing && lobby.status !== LobbyStatuses.AnswerReveal)
         ) {
             this.logger.warn(`Music buffer: lobby ${lobbyCode} ERROR: Lobby not in playable state`)
             return
@@ -175,6 +175,8 @@ export class LobbyProcessor extends WorkerHost {
 
         const activeGameSeq = lobby.gameSeq
         if (!skipped) {
+            // If the user doesn't skip, work as usual and wait 5s before playing next music
+            // otherwise, play music right when the buffering is done (see ffmpeg process below)
             const playMusicJobId = `lobby-${lobby.code}-playMusic-${activeGameSeq}-${targetPosition}-${Date.now()}`
             await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
                 ...current,
@@ -234,7 +236,7 @@ export class LobbyProcessor extends WorkerHost {
             output.push(data)
         })
         ffmpegProcess.stderr.on('data', () => {
-            // Drain stderr so stdout stream doesn't stall on some codecs
+            // somehow, listening to this event unlocks the event ffmpegProcess.stdout.on('data') for some files ???
         })
         const killTimeout = setTimeout(() => {
             ffmpegProcess.kill('SIGKILL')
@@ -528,8 +530,8 @@ export class LobbyProcessor extends WorkerHost {
             return
         }
 
-        const players = (await this.lobbyStateRepository.getUsers(lobby.code)).filter((user) =>
-            [LobbyUserRole.Host, LobbyUserRole.Player].includes(user.role),
+        const players = (await this.lobbyStateRepository.getUsers(lobby.code)).filter(
+            (user) => user.role === LobbyUserRole.Host || user.role === LobbyUserRole.Player,
         )
 
         for (let lobbyUser of players) {
@@ -608,7 +610,7 @@ export class LobbyProcessor extends WorkerHost {
         const updatedPlayers = (await this.lobbyStateRepository.getUsers(lobby.code)).filter(
             (user) =>
                 !user.disconnected &&
-                [LobbyUserRole.Host, LobbyUserRole.Player].includes(user.role),
+                (user.role === LobbyUserRole.Host || user.role === LobbyUserRole.Player),
         )
         for (const lobbyUser of updatedPlayers) {
             const userPlayedTheGame =
@@ -734,6 +736,7 @@ export class LobbyProcessor extends WorkerHost {
         const disconnectedLobbyUsers = users.filter((user) => user.disconnected)
 
         if (lobby.gameMode !== LobbyGameModes.LocalCouch) {
+            // remove disconnected users
             for (const disconnectedLobbyUser of disconnectedLobbyUsers) {
                 await this.lobbyStateRepository.removeUser(lobby.code, disconnectedLobbyUser.userId)
                 await this.lobbyUserService.handlePlayerDisconnected(disconnectedLobbyUser)

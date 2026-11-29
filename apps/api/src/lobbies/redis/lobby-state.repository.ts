@@ -72,6 +72,71 @@ return 0
 
 const MAX_CAS_ATTEMPTS = 5
 
+/**
+ * Extracts static configuration fields of a public lobby template so startup seeding
+ * can keep config in sync without clobbering live game state.
+ */
+function pickPublicLobbyStaticFields(
+    lobby: RedisLobby,
+): Pick<
+    RedisLobby,
+    | 'name'
+    | 'password'
+    | 'guessTime'
+    | 'musicNumber'
+    | 'allowDuplicates'
+    | 'playMusicOnAnswerReveal'
+    | 'customDifficulty'
+    | 'minDifficulty'
+    | 'maxDifficulty'
+    | 'allowContributeToMissingData'
+    | 'showCorrectAnswersDuringGuessTime'
+    | 'custom'
+    | 'playedMusics'
+    | 'difficulty'
+    | 'gameMode'
+    | 'filterByYear'
+    | 'filterMinYear'
+    | 'filterMaxYear'
+    | 'allowCollectionAnswer'
+    | 'limitAllCollectionsTo'
+    | 'allowVoteSkipGuessing'
+    | 'allowVoteSkipAnswerReveal'
+    | 'hintMode'
+    | 'collectionFilters'
+    | 'genreFilters'
+    | 'themeFilters'
+> {
+    return {
+        name: lobby.name,
+        password: lobby.password,
+        guessTime: lobby.guessTime,
+        musicNumber: lobby.musicNumber,
+        allowDuplicates: lobby.allowDuplicates,
+        playMusicOnAnswerReveal: lobby.playMusicOnAnswerReveal,
+        customDifficulty: lobby.customDifficulty,
+        minDifficulty: lobby.minDifficulty,
+        maxDifficulty: lobby.maxDifficulty,
+        allowContributeToMissingData: lobby.allowContributeToMissingData,
+        showCorrectAnswersDuringGuessTime: lobby.showCorrectAnswersDuringGuessTime,
+        custom: lobby.custom,
+        playedMusics: lobby.playedMusics,
+        difficulty: lobby.difficulty,
+        gameMode: lobby.gameMode,
+        filterByYear: lobby.filterByYear,
+        filterMinYear: lobby.filterMinYear,
+        filterMaxYear: lobby.filterMaxYear,
+        allowCollectionAnswer: lobby.allowCollectionAnswer,
+        limitAllCollectionsTo: lobby.limitAllCollectionsTo,
+        allowVoteSkipGuessing: lobby.allowVoteSkipGuessing,
+        allowVoteSkipAnswerReveal: lobby.allowVoteSkipAnswerReveal,
+        hintMode: lobby.hintMode,
+        collectionFilters: lobby.collectionFilters,
+        genreFilters: lobby.genreFilters,
+        themeFilters: lobby.themeFilters,
+    }
+}
+
 @Injectable()
 export class LobbyStateRepository implements OnModuleInit {
     private readonly logger = new Logger(LobbyStateRepository.name)
@@ -88,9 +153,28 @@ export class LobbyStateRepository implements OnModuleInit {
     async ensurePublicLobbies(): Promise<void> {
         const templates = createPublicLobbyTemplates()
         for (const template of templates) {
-            await this.redisClient.set(lobbyKey(template.code), JSON.stringify(template), {
-                NX: true,
-            })
+            const created = await this.redisClient.set(
+                lobbyKey(template.code),
+                JSON.stringify(template),
+                {
+                    NX: true,
+                },
+            )
+            if (created === null) {
+                const existing = await this.getLobby(template.code)
+                if (existing !== null) {
+                    const staticFields = pickPublicLobbyStaticFields(template)
+                    if (
+                        JSON.stringify(pickPublicLobbyStaticFields(existing)) !==
+                        JSON.stringify(staticFields)
+                    ) {
+                        await this.updateLobby(template.code, (current) => ({
+                            ...current,
+                            ...staticFields,
+                        }))
+                    }
+                }
+            }
             await this.redisClient.sAdd(LOBBIES_CODES_KEY, template.code)
         }
     }
