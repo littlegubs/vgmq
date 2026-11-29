@@ -9,7 +9,6 @@ import {
     OneToMany,
 } from 'typeorm'
 
-import { LobbyMusic } from '../../lobbies/entities/lobby-music.entity'
 import { User } from '../../users/user.entity'
 import { GameAlbum } from './game-album.entity'
 import { Game } from './game.entity'
@@ -74,9 +73,6 @@ export class GameToMusic {
 
     @Column({ type: 'integer', default: 0 })
     playNumber = 0
-
-    @OneToMany(() => LobbyMusic, (lobbyMusic) => lobbyMusic.gameToMusic)
-    lobbyMusics: LobbyMusic[]
 
     @OneToMany(() => MusicAccuracy, (musicAccuracy) => musicAccuracy.gameToMusic)
     musicAccuracies: MusicAccuracy[]
