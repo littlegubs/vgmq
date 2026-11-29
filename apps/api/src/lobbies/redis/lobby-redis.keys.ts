@@ -39,7 +39,7 @@ export function createPublicLobbyTemplates(): RedisLobby[] {
         customDifficulty: false,
         minDifficulty: 0,
         maxDifficulty: 100,
-        allowContributeToMissingData: true,
+        allowContributeToMissingData: false,
         showCorrectAnswersDuringGuessTime: true,
         custom: false,
         loopsWithNoUsers: 0,

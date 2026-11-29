@@ -1,46 +1,53 @@
-export enum LobbyStatuses {
-    Waiting = 'waiting',
-    Loading = 'loading',
-    Playing = 'playing',
-    Buffering = 'buffering',
-    PlayingMusic = 'playing_music',
-    AnswerReveal = 'answer_reveal',
-    Result = 'result',
-}
+export const LobbyStatuses = {
+    Waiting: 'waiting',
+    Loading: 'loading',
+    Playing: 'playing',
+    Buffering: 'buffering',
+    PlayingMusic: 'playing_music',
+    AnswerReveal: 'answer_reveal',
+    Result: 'result',
+} as const
+export type LobbyStatuses = (typeof LobbyStatuses)[keyof typeof LobbyStatuses]
 
-export enum LobbyDifficulties {
-    Easy = 'easy',
-    Medium = 'medium',
-    Hard = 'hard',
-}
+export const LobbyDifficulties = {
+    Easy: 'easy',
+    Medium: 'medium',
+    Hard: 'hard',
+} as const
+export type LobbyDifficulties = (typeof LobbyDifficulties)[keyof typeof LobbyDifficulties]
 
-export enum LobbyHintMode {
-    Disabled = 'disabled',
-    Allowed = 'allowed',
-    Always = 'always',
-}
+export const LobbyHintMode = {
+    Disabled: 'disabled',
+    Allowed: 'allowed',
+    Always: 'always',
+} as const
+export type LobbyHintMode = (typeof LobbyHintMode)[keyof typeof LobbyHintMode]
 
-export enum LobbyGameModes {
-    Standard = 'standard',
-    LocalCouch = 'local_couch',
-}
+export const LobbyGameModes = {
+    Standard: 'standard',
+    LocalCouch: 'local_couch',
+} as const
+export type LobbyGameModes = (typeof LobbyGameModes)[keyof typeof LobbyGameModes]
 
-export enum LobbyUserRole {
-    Host = 'host',
-    Player = 'player',
-    Spectator = 'spectator',
-}
+export const LobbyUserRole = {
+    Host: 'host',
+    Player: 'player',
+    Spectator: 'spectator',
+} as const
+export type LobbyUserRole = (typeof LobbyUserRole)[keyof typeof LobbyUserRole]
 
-export enum LobbyUserStatus {
-    Buffering = 'buffering',
-    ReadyToPlayMusic = 'ready_to_play_music',
-}
+export const LobbyUserStatus = {
+    Buffering: 'buffering',
+    ReadyToPlayMusic: 'ready_to_play_music',
+} as const
+export type LobbyUserStatus = (typeof LobbyUserStatus)[keyof typeof LobbyUserStatus]
 
-export enum LobbyFilterType {
-    Exclusion = 'exclusion',
-    Limitation = 'limitation',
-    Inclusion = 'inclusion',
-}
+export const LobbyFilterType = {
+    Exclusion: 'exclusion',
+    Limitation: 'limitation',
+    Inclusion: 'inclusion',
+} as const
+export type LobbyFilterType = (typeof LobbyFilterType)[keyof typeof LobbyFilterType]
 
 export interface RedisLobbyCollectionFilter {
     id: number

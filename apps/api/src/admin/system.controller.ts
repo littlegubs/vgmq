@@ -79,7 +79,7 @@ export class SystemController {
         const targetLobbies = lobbies.filter(
             (lobby) =>
                 lobby.custom &&
-                [LobbyStatuses.Waiting, LobbyStatuses.Result].includes(lobby.status),
+                (lobby.status === LobbyStatuses.Waiting || lobby.status === LobbyStatuses.Result),
         )
 
         for (const lobby of targetLobbies) {

@@ -113,6 +113,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         const existingLobbyUser = await this.lobbyStateRepository.getUserByUserId(client.user.id)
         let lobbyUser: RedisLobbyUser
 
+        // if user was not connected or connected in another lobby, create a lobby user
         if (existingLobbyUser === null || existingLobbyUser.lobbyCode !== lobby.code) {
             if (lobby.password !== null) {
                 if (body.password === null) {
@@ -123,6 +124,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                 }
             }
             if (existingLobbyUser) {
+                // remove user from previous lobby
                 await this.lobbyStateRepository.removeUser(
                     existingLobbyUser.lobbyCode,
                     client.user.id,
@@ -162,6 +164,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                 lobby.custom,
             )
         } else {
+            // if user was previously in this lobby, set them connected
             await this.lobbyQueue
                 .remove(`disconnect-${lobby.code}-${client.user.id}`)
                 .catch(() => undefined)
@@ -177,6 +180,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
 
         await this.lobbyUserService.handleUserJoinedPremium(lobby.code, client.user)
 
+        // refresh lobby as it might be premium now
         lobby = (await this.lobbyStateRepository.getLobby(body.code)) ?? lobby
         const musicCount = await this.lobbyStateRepository.countMusics(lobby.code)
 
@@ -189,7 +193,8 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         }
 
         if (
-            [LobbyStatuses.PlayingMusic, LobbyStatuses.AnswerReveal].includes(lobby.status) &&
+            (lobby.status === LobbyStatuses.PlayingMusic ||
+                lobby.status === LobbyStatuses.AnswerReveal) &&
             lobby.currentLobbyMusicPosition !== null
         ) {
             const lobbyMusic = await this.lobbyStateRepository.getMusic(
@@ -327,6 +332,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         }
 
         if (!lobbyUser.correctAnswer) {
+            // set correct answer to null to prevent bugs
             await this.lobbyStateRepository.updateUser(lobby.code, lobbyUser.userId, {
                 correctAnswer: null,
             })
@@ -386,6 +392,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         }
 
         if (lobby.custom) {
+            // Stats
             const statsKey = `lobby${lobby.code}:stats:user:${lobbyUser.userId}`
             void this.lobbyStatService.increment(statsKey, isCorrect ? 'correct' : 'wrong')
             void this.lobbyStatService.increment(statsKey, 'tries')
@@ -697,6 +704,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
 
         const nextPaused = !lobby.isPaused
         if (nextPaused) {
+            // 1. Fetch delayed job for this lobby
             const delayedJobs = await this.findDelayedJobsForLobby(lobby)
             const nextLobbyDelayedJob = delayedJobs[0]
 
@@ -704,11 +712,13 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                 throw new Error(`Could not find delayed job, couldn't pause lobby ${lobby.code}`)
             }
 
+            // 2. Calculate the remaining delay
             const expectedExecutionTime =
                 nextLobbyDelayedJob.timestamp +
                 (nextLobbyDelayedJob.delay || nextLobbyDelayedJob.opts.delay || 0)
             const remainingTime = Math.max(expectedExecutionTime - Date.now(), 0)
 
+            // 3. Remove the specific delayed job so it doesn't fire
             await nextLobbyDelayedJob.remove()
             this.logger.debug(`Saved ${remainingTime}ms delay for job ${nextLobbyDelayedJob.name}`)
 
@@ -717,6 +727,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                     ? (nextLobbyDelayedJob.data as LobbyJobPayload)
                     : { lobbyCode: lobby.code, gameSeq: lobby.gameSeq }
 
+            // 4. Save the job info to the lobby
             await this.lobbyStateRepository.updateLobby(lobby.code, (current) => ({
                 ...current,
                 isPaused: true,
@@ -792,7 +803,10 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
     private canVoteSkip(lobby: RedisLobby, lobbyUser: RedisLobbyUser): boolean {
         if (lobbyUser.role === LobbyUserRole.Spectator) return false
         if (lobbyUser.disconnected || lobbyUser.toDisconnect) return false
-        if (![LobbyStatuses.PlayingMusic, LobbyStatuses.AnswerReveal].includes(lobby.status)) {
+        if (
+            lobby.status !== LobbyStatuses.PlayingMusic &&
+            lobby.status !== LobbyStatuses.AnswerReveal
+        ) {
             return false
         }
         if (lobby.status === LobbyStatuses.PlayingMusic && !lobby.allowVoteSkipGuessing) {
@@ -882,6 +896,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
                 return
             }
             if (lobbyUser.isReconnecting) {
+                // don't disconnect if reconnecting
                 return
             }
             await this.lobbyStateRepository.updateUser(lobbyUser.lobbyCode, client.user.id, {
@@ -992,6 +1007,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
             .orderBy('contributions', 'DESC')
             .getRawMany<{ username: string }>()
 
+        // SELECT count(*), addedById, username FROM vgmq.game_to_music join vgmq.user on user.id = addedById group by addedById;
         const data = {
             patreons: patreons.map((patreon) => patreon.user.username),
             databaseContributors: databaseContributors.map((contributor) => contributor.username),

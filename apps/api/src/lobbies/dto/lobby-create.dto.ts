@@ -1,8 +1,12 @@
 import { Transform } from 'class-transformer'
 import { IsBoolean, IsNotEmpty, IsNumber, IsOptional, Max, Min } from 'class-validator'
 
-import { LobbyFilterType } from '../entities/lobby-collection-filter.entity'
-import { LobbyDifficulties, LobbyGameModes, LobbyHintMode } from '../entities/lobby.entity'
+import {
+    LobbyDifficulties,
+    LobbyFilterType,
+    LobbyGameModes,
+    LobbyHintMode,
+} from '../redis/lobby-redis.types'
 
 export class LobbyCreateDto {
     @IsNotEmpty()

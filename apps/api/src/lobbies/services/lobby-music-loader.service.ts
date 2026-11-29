@@ -55,7 +55,7 @@ export class LobbyMusicLoaderService {
         let contributeMissingData = lobby.allowContributeToMissingData
             ? Math.random() > (await this.lobbyService.getMusicAccuracyRatio(lobby))
             : false
-
+        // TODO refactor into more functions to prevent too much duplicates
         const gameQueryBuilder = this.gameRepository
             .createQueryBuilder('game')
             .select('game.id')
@@ -153,8 +153,8 @@ export class LobbyMusicLoaderService {
 
     async loadMusics(lobby: RedisLobby): Promise<void> {
         const lobbyUsers = await this.lobbyStateRepository.getUsers(lobby.code)
-        const players = lobbyUsers.filter((user) =>
-            [LobbyUserRole.Player, LobbyUserRole.Host].includes(user.role),
+        const players = lobbyUsers.filter(
+            (user) => user.role === LobbyUserRole.Player || user.role === LobbyUserRole.Host,
         )
 
         if (players.length === 0) {
@@ -167,6 +167,10 @@ export class LobbyMusicLoaderService {
             throw new InternalServerErrorException()
         }
 
+        /**
+         * If user manages to set lobby.playedMusics > lobby.musicNumber, set it back to musicNumber value
+         * TODO don't be lazy and actually throw an error here src/lobbies/dto/lobby-create.dto.ts:35
+         */
         const playedMusics =
             lobby.playedMusics > lobby.musicNumber ? lobby.musicNumber : lobby.playedMusics
 
@@ -180,11 +184,21 @@ export class LobbyMusicLoaderService {
             ]
         })
 
+        // if the lobby allows random games, fill the rest of userIdsRandom with 'random'
+        // todo The following commented line will be helpful once someone devs an "unplayed" slider
+        // let playedGames: Game[] = [] // exclude theses played games from search if the game must be unplayed
         if (playedMusics < lobby.musicNumber) {
             userIdsRandom = [
                 ...userIdsRandom,
                 ...Array<'random'>(lobby.musicNumber - playedMusics).fill('random'),
             ]
+            // playedGames = await this.gameRepository
+            //     .createQueryBuilder('game')
+            //     .select('game.id')
+            //     .innerJoin('game.users', 'user')
+            //     .andWhere('game.enabled = 1')
+            //     .andWhere('user.id IN (:userIds)', { userIds: userIds })
+            //     .getMany()
         }
         if (userIdsRandom.length < lobby.musicNumber) {
             userIdsRandom = [
@@ -239,7 +253,10 @@ export class LobbyMusicLoaderService {
                     .orderBy('RAND()')
 
                 if (userId === 'unplayed') {
-                    // unplayed filter placeholder preserved from legacy
+                    // todo uncomment this once we implement "unplayed" slider
+                    // gameQueryBuilder.andWhere(`game.id not in (:gamesPlayedIds)`, {
+                    //     gamesPlayedIds: playedGames.map((g) => g.id),
+                    // })
                 } else if (userId !== 'random') {
                     gameQueryBuilder
                         .innerJoin('game.users', 'user')
@@ -301,6 +318,7 @@ export class LobbyMusicLoaderService {
                         })
                     }
 
+                    // Exclude filter
                     const excludeCollectionFilter = lobby.collectionFilters.filter(
                         (collectionFilter) => collectionFilter.type === 'exclusion',
                     )
@@ -434,6 +452,7 @@ export class LobbyMusicLoaderService {
                         continue
                     }
 
+                    // store already fetched games to prevent duplicates
                     alreadyFetchedGameIds = [...alreadyFetchedGameIds, game.id]
 
                     if (lobby.premium) {
@@ -441,6 +460,7 @@ export class LobbyMusicLoaderService {
                             ...alreadyFetchedCollectionIds,
                             ...game.collections.map((collection) => collection.id),
                         ]
+                        // Check if game collections have to be banned since it reached the filter limitation
                         if (lobby.limitAllCollectionsTo > 0) {
                             const collectionsReachedLimit = this.collectionsReachedLimit(
                                 game.collections,
@@ -471,6 +491,7 @@ export class LobbyMusicLoaderService {
                             ...alreadyFetchedGenreIds,
                             ...game.genres.map((genre) => genre.id),
                         ]
+                        // Check if game genres have to be banned since it reached the filter limitation
                         const genresReachedLimit = this.genresReachedLimit(
                             game.genres,
                             lobby.genreFilters,
@@ -484,6 +505,7 @@ export class LobbyMusicLoaderService {
                             ...alreadyFetchedThemeIds,
                             ...game.themes.map((theme) => theme.id),
                         ]
+                        // Check if game themes have to be banned since it reached the filter limitation
                         const themesReachedLimit = this.themesReachedLimit(
                             game.themes,
                             lobby.themeFilters,
@@ -516,6 +538,10 @@ export class LobbyMusicLoaderService {
                         Math.round((loadedMusic / lobby.musicNumber) * 100),
                     )
                 } else {
+                    /**
+                     * if we can't find a game with all users in lobby,
+                     * retry with a random game if lobby allows it
+                     */
                     if (Array.isArray(userId) && userId.length === userIds.length) {
                         userIdsRandom.splice(
                             i,
@@ -524,10 +550,12 @@ export class LobbyMusicLoaderService {
                         )
                         continue
                     }
+                    // If we can't find a random game, stop trying
                     if (userId === 'random') {
                         userIdsRandom.splice(i, 1, undefined)
                         continue
                     }
+                    // If we can't find a game for this player, add a random player in the query
                     userIdsRandom = userIdsRandom.map((v) => {
                         if (Array.isArray(v) && v === userId) {
                             const userIdsFiltered = userIds.filter((uid) => !v.includes(uid))

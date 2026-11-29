@@ -15,7 +15,6 @@ import { toLobbyDto, toLobbyListDto } from '../redis/lobby-redis.serializers'
 import {
     LobbyDifficulties,
     LobbyDto,
-    LobbyFilterType,
     LobbyListDto,
     LobbyStatuses,
     LobbyUserRole,
@@ -230,7 +229,7 @@ export class LobbyService {
         if (data.length === 0) {
             return [LobbyDifficulties.Easy, LobbyDifficulties.Medium, LobbyDifficulties.Hard]
         }
-        return data as unknown as LobbyDifficulties[]
+        return data
     }
 
     private async handleCollectionFilter(
@@ -246,7 +245,7 @@ export class LobbyService {
                 }
                 return {
                     id: collection.id,
-                    type: collectionFilter.type as unknown as LobbyFilterType,
+                    type: collectionFilter.type,
                     limitation: collectionFilter.limitation,
                     collection: {
                         id: collection.id,
@@ -270,7 +269,7 @@ export class LobbyService {
                 }
                 return {
                     id: genre.id,
-                    type: genreFilter.type as unknown as LobbyFilterType,
+                    type: genreFilter.type,
                     limitation: genreFilter.limitation,
                     genre: {
                         id: genre.id,
@@ -294,7 +293,7 @@ export class LobbyService {
                 }
                 return {
                     id: theme.id,
-                    type: themeFilter.type as unknown as LobbyFilterType,
+                    type: themeFilter.type,
                     limitation: themeFilter.limitation,
                     theme: {
                         id: theme.id,

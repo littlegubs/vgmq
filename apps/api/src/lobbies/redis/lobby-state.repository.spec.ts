@@ -332,7 +332,7 @@ function makeMusic(
 }
 
 describe('LobbyStateRepository', () => {
-    it('onModuleInit seeds the 4 public lobbies idempotently without overwriting live state', async () => {
+    it('onModuleInit seeds the 4 public lobbies and syncs static config without overwriting live state', async () => {
         const redis = createInMemoryRedisMock()
         const storage = { deleteObject: vi.fn() } as unknown as StorageService
         const repo = new LobbyStateRepository(redis.client, storage)
@@ -343,16 +343,29 @@ describe('LobbyStateRepository', () => {
         expect(lobbies.map((l) => l.code).sort()).toEqual([...PUBLIC_LOBBY_CODES].sort())
         for (const code of PUBLIC_LOBBY_CODES) {
             expect(redis.strings.get(`lobby:${code}`)?.expiresAt).toBeNull()
+            const lobby = lobbies.find((l) => l.code === code)
+            expect(lobby?.allowContributeToMissingData).toBe(false)
         }
 
+        const initialEasy = await repo.getLobby('EASY')
         await repo.updateLobby('EASY', (current) => ({
             ...current,
             status: LobbyStatuses.PlayingMusic,
+            gameSeq: 3,
+            allowContributeToMissingData: true,
         }))
         await repo.ensurePublicLobbies()
 
         const easy = await repo.getLobby('EASY')
+        expect(easy?.allowContributeToMissingData).toBe(false)
         expect(easy?.status).toBe(LobbyStatuses.PlayingMusic)
+        expect(easy?.sessionId).toBe(initialEasy?.sessionId)
+        expect(easy?.gameSeq).toBe(3)
+
+        const revBeforeNoop = easy?.rev
+        await repo.ensurePublicLobbies()
+        const easyAfterNoop = await repo.getLobby('EASY')
+        expect(easyAfterNoop?.rev).toBe(revBeforeNoop)
     })
 
     it('updateLobby performs Lua CAS retries on contention and preserves TTL', async () => {
