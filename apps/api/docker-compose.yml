@@ -33,3 +33,20 @@ services:
             - '8081:8081'
         depends_on:
             - redis
+    postgres:
+        image: postgres:16
+        container_name: vgmq-api-postgres
+        ports:
+            - '5433:5432'
+        volumes:
+            - ./.data/postgres:/var/lib/postgresql/data
+            - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: yoyo
+            POSTGRES_DB: vgmq
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d vgmq']
+            interval: 5s
+            timeout: 5s
+            retries: 10
