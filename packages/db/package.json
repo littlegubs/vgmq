@@ -1,0 +1,59 @@
+{
+  "name": "@vgmq/db",
+  "version": "1.0.0",
+  "description": "PostgreSQL Drizzle schema, migrations, Kysely DatabaseModule, and legacy migration scripts",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "default": "./dist/schema.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint \"src/**/*.ts\"",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "db:migrate-legacy": "pnpm run build && node ./dist/migrate-legacy/index.js"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.2",
+    "kysely": "0.29.6",
+    "mysql2": "3.24.6",
+    "pg": "8.23.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@nestjs/common": "12.6.0",
+    "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
+    "dotenv": "16.6.1",
+    "drizzle-kit": "0.31.10",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "9.1.2",
+    "eslint-plugin-prettier": "5.5.7",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  }
+}
