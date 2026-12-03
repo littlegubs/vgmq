@@ -3,7 +3,7 @@ import { PassportStrategy } from '@nestjs/passport'
 import { Request } from 'express'
 import { ExtractJwt, Strategy } from 'passport-jwt'
 
-import { User } from '../../users/user.entity'
+import type { User } from '../../users/user.types'
 import { AuthService } from '../auth.service'
 
 @Injectable()

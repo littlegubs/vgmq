@@ -1,23 +1,17 @@
 import { HttpModule } from '@nestjs/axios'
 import { forwardRef, Module } from '@nestjs/common'
-import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { AuthModule } from '../auth/auth.module'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
+import { OauthPatreonRepository } from '../oauth/oauth-patreon.repository'
 import { PatreonService } from '../oauth/services/patreon.service'
-import { UserSubscriber } from './subscribers/user.subscriber'
-import { User } from './user.entity'
 import { UsersController } from './users.controller'
+import { UsersRepository } from './users.repository'
 import { UsersService } from './users.service'
 
 @Module({
     controllers: [UsersController],
-    imports: [
-        TypeOrmModule.forFeature([User, OauthPatreon]),
-        HttpModule,
-        forwardRef(() => AuthModule),
-    ],
-    providers: [UsersService, UserSubscriber, PatreonService],
-    exports: [UsersService, TypeOrmModule],
+    imports: [HttpModule, forwardRef(() => AuthModule)],
+    providers: [UsersRepository, OauthPatreonRepository, UsersService, PatreonService],
+    exports: [UsersRepository, OauthPatreonRepository, UsersService, PatreonService],
 })
 export class UsersModule {}

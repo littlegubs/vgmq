@@ -13,20 +13,19 @@ import {
     UseGuards,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
 import type { Request } from 'express'
-import { Repository } from 'typeorm'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { Game } from '../games/entity/game.entity'
+import { GamesRepository } from '../games/repositories/games.repository'
 import { Role } from '../users/role.enum'
 import { Roles } from '../users/roles.decorator'
 import { RolesGuard } from '../users/roles.guard'
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
+import { UsersRepository } from '../users/users.repository'
 import { ModerationService } from '../utils/moderation.service'
 import { LobbyCreateDto } from './dto/lobby-create.dto'
 import { LobbySearchDto } from './dto/lobby-search.dto'
-import { LobbyReport, ReportStatus } from './entities/lobby-report.entity'
+import { LobbyReportsRepository } from './lobby-reports.repository'
 import { LobbyGateway } from './lobby.gateway'
 import { LobbyDto, LobbyListDto, LobbyUserRole } from './redis/lobby-redis.types'
 import { LobbyStateRepository } from './redis/lobby-state.repository'
@@ -38,12 +37,11 @@ export class LobbyController {
     constructor(
         private readonly lobbyStateRepository: LobbyStateRepository,
         private readonly lobbyService: LobbyService,
-        @InjectRepository(Game) private readonly gameRepository: Repository<Game>,
+        private readonly gamesRepository: GamesRepository,
         private readonly lobbyGateway: LobbyGateway,
         private readonly moderationService: ModerationService,
-        @InjectRepository(LobbyReport)
-        private readonly lobbyReportRepository: Repository<LobbyReport>,
-        @InjectRepository(User) private readonly userRepository: Repository<User>,
+        private readonly lobbyReportsRepository: LobbyReportsRepository,
+        private readonly usersRepository: UsersRepository,
         private readonly configService: ConfigService,
     ) {}
 
@@ -65,16 +63,12 @@ export class LobbyController {
             ? await this.lobbyStateRepository.getLobby(lobbyUser.lobbyCode)
             : null
 
-        const filterYear = await this.gameRepository
-            .createQueryBuilder('g')
-            .select('MIN(YEAR(g.firstReleaseDate))', 'filterMinYear')
-            .addSelect('MAX(YEAR(g.firstReleaseDate))', 'filterMaxYear')
-            .getRawOne<{ filterMinYear: string; filterMaxYear: string }>()
+        const { filterMinYear, filterMaxYear } = await this.gamesRepository.getMinMaxReleaseYears()
 
         return {
             userIsPremium: user.premium,
-            filterMaxYear: Number(filterYear!.filterMaxYear),
-            filterMinYear: Number(filterYear!.filterMinYear),
+            filterMaxYear,
+            filterMinYear,
             musicAccuracyRatio:
                 1 - (await this.lobbyService.getMusicAccuracyRatio(lobby ?? undefined)),
         }
@@ -106,7 +100,9 @@ export class LobbyController {
         @Req() request: Request,
     ): Promise<void> {
         const reporter = request.user as User
-        const reported = await this.userRepository.findOneBy({ username: data.reportedUsername })
+        const reported = await this.usersRepository.findByUsername(data.reportedUsername, {
+            enabledOnly: false,
+        })
         if (!reported) {
             throw new NotFoundException('Reported user not found')
         }
@@ -116,13 +112,10 @@ export class LobbyController {
             throw new NotFoundException('Lobby not found')
         }
 
-        const existingReport = await this.lobbyReportRepository.findOne({
-            where: {
-                reporter: { id: reporter.id },
-                reported: { id: reported.id },
-                status: ReportStatus.Pending,
-            },
-        })
+        const existingReport = await this.lobbyReportsRepository.findPendingByReporterAndReported(
+            reporter.id,
+            reported.id,
+        )
 
         if (existingReport) {
             throw new BadRequestException('A pending report already exists for this user')
@@ -130,14 +123,12 @@ export class LobbyController {
 
         const messages = await this.lobbyStateRepository.getMessages(lobby.sessionId)
 
-        await this.lobbyReportRepository.save(
-            this.lobbyReportRepository.create({
-                reporter,
-                reported,
-                lobbyId: lobby.sessionId,
-                messages,
-            }),
-        )
+        await this.lobbyReportsRepository.create({
+            reporterId: reporter.id,
+            reportedId: reported.id,
+            lobbyId: lobby.sessionId,
+            messages,
+        })
     }
 
     @Get('/music/current')

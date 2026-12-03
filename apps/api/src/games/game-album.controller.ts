@@ -15,52 +15,45 @@ import {
     UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { InjectRepository } from '@nestjs/typeorm'
-import { Request } from 'express'
-import { Repository } from 'typeorm'
+import type { Request } from 'express'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { DiscordService } from '../discord/discord.service'
-import { File } from '../entity/file.entity'
+import type { StoredFile } from '../files/file.types'
+import { FilesRepository } from '../files/files.repository'
+import { PUBLIC_STORAGE } from '../storage/storage.constants'
+import { StorageService } from '../storage/storage.interface'
 import { Role } from '../users/role.enum'
 import { Roles } from '../users/roles.decorator'
 import { RolesGuard } from '../users/roles.guard'
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
 import { GameAlbumDto } from './dto/game-album.dto'
-import { GameAlbum } from './entity/game-album.entity'
-import { Game } from './entity/game.entity'
+import type { GameAlbum, GameDetail } from './game.types'
+import { GameAlbumsRepository } from './repositories/game-albums.repository'
 import { GamesService } from './services/games.service'
-import { StorageService } from '../storage/storage.interface'
-import { PUBLIC_STORAGE } from '../storage/storage.constants'
 
 @Controller('admin/game-album')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.Admin, Role.SuperAdmin)
 export class GameAlbumController {
     constructor(
-        private gamesService: GamesService,
-        @InjectRepository(GameAlbum) private gameAlbumRepository: Repository<GameAlbum>,
-        @InjectRepository(File) private fileRepository: Repository<File>,
-        @Inject(PUBLIC_STORAGE) private publicStorageService: StorageService,
-        private discordService: DiscordService,
+        private readonly gamesService: GamesService,
+        private readonly gameAlbumsRepository: GameAlbumsRepository,
+        private readonly filesRepository: FilesRepository,
+        @Inject(PUBLIC_STORAGE) private readonly publicStorageService: StorageService,
+        private readonly discordService: DiscordService,
     ) {}
 
     @Roles(Role.Admin, Role.SuperAdmin)
     @Delete('/:id')
-    async delete(@Param('id') id: number, @Req() request: Request): Promise<Game> {
+    async delete(@Param('id') id: number, @Req() request: Request): Promise<GameDetail> {
+        const albumId = Number(id)
         const user = request.user as User
-        const gameAlbum = await this.gameAlbumRepository.findOne({
-            relations: {
-                game: true,
-            },
-            where: {
-                id,
-            },
-        })
-        if (!gameAlbum) {
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
+        if (!gameAlbum || !gameAlbum.game) {
             throw new NotFoundException()
         }
-        await this.gameAlbumRepository.remove(gameAlbum)
+        await this.gameAlbumsRepository.deleteWithCoverCleanup(albumId)
         try {
             void this.discordService.sendUpdateForGame({
                 game: gameAlbum.game,
@@ -80,22 +73,36 @@ export class GameAlbumController {
         @Body() albumDto: GameAlbumDto,
         @Req() request: Request,
     ): Promise<GameAlbum> {
+        const albumId = Number(id)
         const user = request.user as User
-        const gameAlbum = await this.gameAlbumRepository.findOne({
-            relations: { game: true },
-            where: {
-                id: id,
-            },
-        })
-        if (!gameAlbum) {
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
+        if (!gameAlbum || !gameAlbum.game) {
             throw new NotFoundException()
         }
-        return this.gameAlbumRepository.save({
-            ...gameAlbum,
+
+        const updated = await this.gameAlbumsRepository.update(albumId, {
             name: albumDto.name,
             date: albumDto.date,
-            updatedBy: user,
         })
+        if (!updated) {
+            throw new NotFoundException()
+        }
+
+        if (gameAlbum.name !== albumDto.name) {
+            try {
+                let content = `Updated album: \n`
+                content += `- **name**: ${gameAlbum.name} **→** ${albumDto.name}\n`
+                void this.discordService.sendUpdateForGame({
+                    game: gameAlbum.game,
+                    content,
+                    user,
+                })
+            } catch (e) {
+                console.error(e)
+            }
+        }
+
+        return updated
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)
@@ -119,36 +126,49 @@ export class GameAlbumController {
     async editCover(
         @Param('id') id: number,
         @UploadedFile() file: Express.Multer.File,
-    ): Promise<File> {
-        let gameAlbum = await this.gameAlbumRepository.findOne({
-            relations: {
-                game: true,
-            },
-            where: {
-                id: id,
-            },
-        })
-        if (!gameAlbum) {
+        @Req() request: Request,
+    ): Promise<StoredFile> {
+        const albumId = Number(id)
+        const user = request.user as User
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
+        if (!gameAlbum || !gameAlbum.game) {
             throw new NotFoundException()
         }
-        if (gameAlbum.cover) {
-            await this.fileRepository.remove(gameAlbum.cover)
-        }
+
+        const oldCoverFileId = gameAlbum.coverFileId
         const coverPath = `games/${gameAlbum.game.slug}/${Math.random()
             .toString(36)
             .slice(2, 9)}${extname(file.originalname)}`
         await this.publicStorageService.putObject(coverPath, file.buffer)
-        gameAlbum = await this.gameAlbumRepository.save({
-            ...gameAlbum,
-            cover: this.fileRepository.create({
-                path: coverPath,
-                originalFilename: file.originalname,
-                mimeType: file.mimetype,
-                size: file.size,
-                private: false,
-            }),
+
+        const newCover = await this.filesRepository.create({
+            path: coverPath,
+            originalFilename: file.originalname,
+            mimeType: file.mimetype,
+            size: file.size,
+            isPrivate: false,
         })
 
-        return gameAlbum.cover!
+        await this.gameAlbumsRepository.update(albumId, {
+            coverFileId: newCover.id,
+        })
+
+        if (oldCoverFileId !== null) {
+            await this.filesRepository.deleteRecordAndObject(oldCoverFileId)
+        }
+
+        try {
+            let content = `Updated album: \n`
+            content += `- **name**: ${gameAlbum.name}\n`
+            void this.discordService.sendUpdateForGame({
+                game: gameAlbum.game,
+                content,
+                user,
+            })
+        } catch (e) {
+            console.error(e)
+        }
+
+        return newCover
     }
 }

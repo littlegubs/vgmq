@@ -1,16 +1,17 @@
 import { JwtService } from '@nestjs/jwt'
 import { Queue } from 'bullmq'
 import type { Request } from 'express'
-import { Repository } from 'typeorm'
 
 import { ReportsRetentionService } from '../../admin/reports-retention.service'
 import { ReportsController } from '../../admin/reports.controller'
-import { GameToMusic } from '../../games/entity/game-to-music.entity'
-import { OauthPatreon } from '../../oauth/entities/oauth-patreon.entity'
+import { GameToMusicsRepository } from '../../games/repositories/game-to-musics.repository'
+import { OauthPatreonRepository } from '../../oauth/oauth-patreon.repository'
 import { Role } from '../../users/role.enum'
-import { User } from '../../users/user.entity'
+import type { User } from '../../users/user.types'
+import { UsersRepository } from '../../users/users.repository'
 import { UsersService } from '../../users/users.service'
-import { LobbyReport, LobbyReportMessage, ReportStatus } from '../entities/lobby-report.entity'
+import { LobbyReport, LobbyReportMessage, ReportStatus } from '../lobby-report.types'
+import { LobbyReportsRepository } from '../lobby-reports.repository'
 import { LobbyGateway } from '../lobby.gateway'
 import {
     LobbyDifficulties,
@@ -138,7 +139,7 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 stateRepo,
                 {} as LobbyStatService,
                 { getJobs: vi.fn().mockResolvedValue([]) } as unknown as Queue,
-                {} as Repository<LobbyReport>,
+                {} as LobbyReportsRepository,
                 lobbyGateway,
                 lobbyService,
             )
@@ -196,9 +197,9 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             } as unknown as LobbyStatService
 
             const reportRepo = {
-                find: vi.fn().mockResolvedValue([pendingReport]),
-                save: vi.fn().mockResolvedValue(pendingReport),
-            } as unknown as Repository<LobbyReport>
+                findPendingByLobbyId: vi.fn().mockResolvedValue([pendingReport]),
+                updateMessages: vi.fn().mockResolvedValue(undefined),
+            } as unknown as LobbyReportsRepository
 
             const lobbyGateway = {
                 sendUpdateToRoom: vi.fn().mockResolvedValue(undefined),
@@ -222,9 +223,7 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             await service.handlePlayerDisconnected(leavingHost)
 
             expect(fakeJob.remove).toHaveBeenCalledTimes(1)
-            expect(reportRepo.save).toHaveBeenCalledWith(
-                expect.objectContaining({ id: 10, messages: sampleMessages }),
-            )
+            expect(reportRepo.updateMessages).toHaveBeenCalledWith(10, sampleMessages)
             expect(stateRepo.deleteLobby).toHaveBeenCalledWith('ABCD')
             expect(stateRepo.deleteClips).toHaveBeenCalledWith(['clip-1.mp3'])
             expect(statService.deleteLobbyStatsKeys).toHaveBeenCalledWith('ABCD')
@@ -255,7 +254,7 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 stateRepo,
                 {} as LobbyStatService,
                 {} as Queue,
-                {} as Repository<LobbyReport>,
+                {} as LobbyReportsRepository,
                 lobbyGateway,
                 lobbyService,
             )
@@ -360,19 +359,17 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 {} as JwtService,
                 {} as UsersService,
                 {} as LobbyStatService,
-                {} as Repository<OauthPatreon>,
-                {} as Repository<GameToMusic>,
+                {} as OauthPatreonRepository,
+                {} as GameToMusicsRepository,
             )
             gateway.server = {
                 to: vi.fn().mockReturnValue({ emit: vi.fn() }),
             } as never
 
-            // 1 of 2 active players votes -> 1 <= 2/2 -> does NOT skip even though 2 total users are connected
             await gateway.voteSkip({ user: { id: 1 } } as AuthenticatedSocket)
             expect(lobbyQueue.add).not.toHaveBeenCalled()
             expect(lobby.voteSkip).toBe(1)
 
-            // 2 of 2 active players votes -> 2 > 1 -> triggers skip despite spectator & disconnected player!
             await gateway.voteSkip({ user: { id: 2 } } as AuthenticatedSocket)
             expect(delayedJob.remove).toHaveBeenCalledTimes(1)
             expect(lobbyQueue.add).toHaveBeenCalledWith(
@@ -404,15 +401,20 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             const report = {
                 id: 5,
                 lobbyId: 777,
+                reporterId: 1,
+                reportedId: 2,
+                updatedById: null,
                 status: ReportStatus.Pending,
                 messages: [snapshotMsg],
+                createdAt: new Date(),
+                updatedAt: new Date(),
             } as LobbyReport
 
             const controller = new ReportsController(
                 {
-                    findOneBy: vi.fn().mockResolvedValue(report),
-                } as unknown as Repository<LobbyReport>,
-                {} as Repository<User>,
+                    findById: vi.fn().mockResolvedValue(report),
+                } as unknown as LobbyReportsRepository,
+                {} as UsersRepository,
                 {
                     getMessages: vi.fn().mockResolvedValue([snapshotMsg, liveMsg]),
                 } as unknown as LobbyStateRepository,
@@ -429,11 +431,13 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
         it('denyReport clears messages while banUser keeps messages intact', async () => {
             const admin = { id: 1, roles: [Role.SuperAdmin] } as User
             const reported = { id: 2, roles: [Role.User], username: 'troll' } as User
-            const savedReports: LobbyReport[] = []
 
             const denyReportObj = {
                 id: 1,
                 lobbyId: 100,
+                reporterId: 3,
+                reportedId: 2,
+                updatedById: null,
                 status: ReportStatus.Pending,
                 messages: [
                     {
@@ -443,13 +447,17 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                         createdAt: '2026-01-01',
                     },
                 ],
+                createdAt: new Date(),
+                updatedAt: new Date(),
             } as LobbyReport
 
             const banReportObj = {
                 id: 2,
                 lobbyId: 200,
+                reporterId: 3,
+                reportedId: 2,
+                updatedById: null,
                 status: ReportStatus.Pending,
-                reported,
                 messages: [
                     {
                         id: '2',
@@ -458,21 +466,24 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                         createdAt: '2026-01-01',
                     },
                 ],
+                createdAt: new Date(),
+                updatedAt: new Date(),
             } as LobbyReport
 
+            const updateMock = vi.fn().mockResolvedValue(undefined)
             const reportRepo = {
-                findOneBy: vi.fn().mockResolvedValue(denyReportObj),
-                findOne: vi.fn().mockResolvedValue(banReportObj),
-                save: vi.fn(async (r: LobbyReport) => {
-                    savedReports.push({ ...r })
-                    return r
-                }),
-            } as unknown as Repository<LobbyReport>
+                findById: vi
+                    .fn()
+                    .mockResolvedValueOnce(denyReportObj)
+                    .mockResolvedValueOnce(banReportObj),
+                update: updateMock,
+            } as unknown as LobbyReportsRepository
 
+            const banUserMock = vi.fn().mockResolvedValue(undefined)
             const userRepo = {
-                findOneBy: vi.fn().mockResolvedValue(reported),
-                save: vi.fn().mockResolvedValue(reported),
-            } as unknown as Repository<User>
+                findById: vi.fn().mockResolvedValue(reported),
+                banUser: banUserMock,
+            } as unknown as UsersRepository
 
             const controller = new ReportsController(
                 reportRepo,
@@ -481,42 +492,33 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             )
 
             await controller.denyReport(1, { user: admin } as unknown as Request)
-            expect(savedReports[0]?.status).toBe(ReportStatus.Denied)
-            expect(savedReports[0]?.messages).toBeNull()
+            expect(updateMock).toHaveBeenNthCalledWith(1, 1, {
+                status: ReportStatus.Denied,
+                updatedById: 1,
+                messages: null,
+            })
 
             await controller.banUser(2, { user: admin } as unknown as Request)
-            expect(savedReports[1]?.status).toBe(ReportStatus.Banned)
-            expect(savedReports[1]?.messages).toHaveLength(1)
-            expect(userRepo.save).toHaveBeenCalledWith(
-                expect.objectContaining({ id: 2, enabled: false }),
-            )
+            expect(banUserMock).toHaveBeenCalledWith(2, {
+                banReason: 'Banned from report in lobby 200',
+                bannedById: 1,
+            })
+            expect(updateMock).toHaveBeenNthCalledWith(2, 2, {
+                status: ReportStatus.Banned,
+                updatedById: 1,
+            })
         })
 
         it('ReportsRetentionService purges messages on handled reports older than 365 days', async () => {
-            const execute = vi.fn().mockResolvedValue({ affected: 3 })
-            const qb = {
-                update: vi.fn().mockReturnThis(),
-                set: vi.fn().mockReturnThis(),
-                where: vi.fn().mockReturnThis(),
-                andWhere: vi.fn().mockReturnThis(),
-                execute,
-            }
+            const purgeExpiredHandledMessages = vi.fn().mockResolvedValue(3)
             const reportRepo = {
-                createQueryBuilder: vi.fn().mockReturnValue(qb),
-            } as unknown as Repository<LobbyReport>
+                purgeExpiredHandledMessages,
+            } as unknown as LobbyReportsRepository
 
             const service = new ReportsRetentionService(reportRepo)
             await service.purgeExpiredReportMessages()
 
-            expect(qb.set).toHaveBeenCalledWith({ messages: null })
-            expect(qb.where).toHaveBeenCalledWith('status IN (:...statuses)', {
-                statuses: [ReportStatus.Banned, ReportStatus.Denied],
-            })
-            expect(qb.andWhere).toHaveBeenCalledWith('messages IS NOT NULL')
-            expect(qb.andWhere).toHaveBeenCalledWith('updatedAt < :cutoff', {
-                cutoff: expect.any(Date),
-            })
-            expect(execute).toHaveBeenCalledTimes(1)
+            expect(purgeExpiredHandledMessages).toHaveBeenCalledWith(expect.any(Date))
         })
     })
 })

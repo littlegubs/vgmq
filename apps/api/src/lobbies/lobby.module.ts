@@ -3,24 +3,12 @@ import { BullModule } from '@nestjs/bullmq'
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { JwtModule } from '@nestjs/jwt'
-import { TypeOrmModule } from '@nestjs/typeorm'
 
-import { Collection } from '../games/entity/collection.entity'
-import { GameToMusic } from '../games/entity/game-to-music.entity'
-import { Game } from '../games/entity/game.entity'
-import { Genre } from '../games/entity/genre.entity'
-import { MusicAccuracy } from '../games/entity/music-accuracy.entity'
-import { Music } from '../games/entity/music.entity'
-import { Screenshot } from '../games/entity/screenshot.entity'
-import { Theme } from '../games/entity/theme.entity'
-import { Video } from '../games/entity/video.entity'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
-import { PatreonService } from '../oauth/services/patreon.service'
-import { User } from '../users/user.entity'
-import { UsersService } from '../users/users.service'
+import { GamesModule } from '../games/games.module'
+import { UsersModule } from '../users/users.module'
 import { ModerationService } from '../utils/moderation.service'
-import { LobbyReport } from './entities/lobby-report.entity'
 import { LobbyListGateway } from './lobby-list.gateway'
+import { LobbyReportsRepository } from './lobby-reports.repository'
 import { LobbyController } from './lobby.controller'
 import { LobbyGateway } from './lobby.gateway'
 import { LobbyProcessor } from './lobby.processor'
@@ -33,20 +21,8 @@ import { LobbyService } from './services/lobby.service'
     controllers: [LobbyController],
     imports: [
         LobbyStateModule,
-        TypeOrmModule.forFeature([
-            LobbyReport,
-            Game,
-            GameToMusic,
-            Music,
-            User,
-            MusicAccuracy,
-            Video,
-            Screenshot,
-            Collection,
-            Genre,
-            Theme,
-            OauthPatreon,
-        ]),
+        UsersModule,
+        GamesModule,
         BullModule.registerQueue({
             name: 'lobby',
         }),
@@ -61,16 +37,21 @@ import { LobbyService } from './services/lobby.service'
         HttpModule,
     ],
     providers: [
+        LobbyReportsRepository,
         LobbyService,
         LobbyGateway,
         LobbyListGateway,
         LobbyProcessor,
         LobbyUserService,
-        UsersService,
         LobbyMusicLoaderService,
-        PatreonService,
         ModerationService,
     ],
-    exports: [LobbyService, LobbyUserService, LobbyGateway, LobbyListGateway],
+    exports: [
+        LobbyReportsRepository,
+        LobbyService,
+        LobbyUserService,
+        LobbyGateway,
+        LobbyListGateway,
+    ],
 })
 export class LobbyModule {}

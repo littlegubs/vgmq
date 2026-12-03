@@ -12,29 +12,88 @@ import { useContainer } from 'class-validator'
 import request from 'supertest'
 
 import { JwtStrategy } from '../src/auth/strategies/jwt.strategy'
+import { DiscordService } from '../src/discord/discord.service'
 import { exceptionPipe } from '../src/exception.pipe'
 import { AdminGamesController } from '../src/games/admin-games.controller'
-import { Game } from '../src/games/entity/game.entity'
+import type { GameListItem, ImportedGameTree } from '../src/games/game.types'
+import { IgdbHttpService } from '../src/games/http/igdb.http.service'
+import { GameAlbumsRepository } from '../src/games/repositories/game-albums.repository'
+import { GameToMusicsRepository } from '../src/games/repositories/game-to-musics.repository'
+import { GamesRepository } from '../src/games/repositories/games.repository'
 import { GamesService } from '../src/games/services/games.service'
 import { IgdbService } from '../src/games/services/igdb.service'
 import { Role } from '../src/users/role.enum'
-import { User } from '../src/users/user.entity'
+import type { User } from '../src/users/user.types'
 import { UsersService } from '../src/users/users.service'
 
 describe('GamesController (e2e)', () => {
     let app: INestApplication
     const gameService = {
-        findByName: (): Promise<[Game[], number]> => Promise.resolve([[], 0]),
+        findByName: (): Promise<[GameListItem[], number]> => Promise.resolve([[], 0]),
     }
     let jwtService: JwtService
     let configService: ConfigService
     let jwtStrategy: JwtStrategy
     let igdbService: IgdbService
-    const importedGame: Game = {
-        ...new Game(),
+    const importedGame: ImportedGameTree = {
+        id: 1,
+        igdbId: 100,
+        firstReleaseDate: null,
         name: 'game',
-        parent: { ...new Game(), name: 'parentGame' },
-        versionParent: { ...new Game(), name: 'versionParent' },
+        slug: 'game',
+        url: 'https://www.igdb.com/games/game',
+        nsfw: false,
+        enabled: true,
+        playerCount: 0,
+        addedById: null,
+        typeId: null,
+        parentId: 2,
+        versionParentId: 3,
+        cover: null,
+        videos: [],
+        screenshots: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        parent: {
+            id: 2,
+            igdbId: 101,
+            firstReleaseDate: null,
+            name: 'parentGame',
+            slug: 'parent-game',
+            url: 'https://www.igdb.com/games/parent-game',
+            nsfw: false,
+            enabled: true,
+            playerCount: 0,
+            addedById: null,
+            typeId: null,
+            parentId: null,
+            versionParentId: null,
+            cover: null,
+            videos: [],
+            screenshots: [],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        },
+        versionParent: {
+            id: 3,
+            igdbId: 102,
+            firstReleaseDate: null,
+            name: 'versionParent',
+            slug: 'version-parent',
+            url: 'https://www.igdb.com/games/version-parent',
+            nsfw: false,
+            enabled: true,
+            playerCount: 0,
+            addedById: null,
+            typeId: null,
+            parentId: null,
+            versionParentId: null,
+            cover: null,
+            videos: [],
+            screenshots: [],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        },
     }
 
     beforeAll(async () => {
@@ -57,7 +116,7 @@ describe('GamesController (e2e)', () => {
                 {
                     provide: IgdbService,
                     useValue: {
-                        importByUrl: (): Promise<Game> => {
+                        import: (): Promise<ImportedGameTree> => {
                             return Promise.resolve(importedGame)
                         },
                     },
@@ -66,6 +125,11 @@ describe('GamesController (e2e)', () => {
                     provide: GamesService,
                     useValue: gameService,
                 },
+                { provide: GamesRepository, useValue: {} },
+                { provide: GameToMusicsRepository, useValue: {} },
+                { provide: GameAlbumsRepository, useValue: {} },
+                { provide: IgdbHttpService, useValue: {} },
+                { provide: DiscordService, useValue: {} },
                 {
                     provide: UsersService,
                     useValue: {},

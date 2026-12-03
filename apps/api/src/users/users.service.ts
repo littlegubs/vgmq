@@ -4,40 +4,41 @@ import { MailerService } from '@nestjs-modules/mailer'
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { InjectRepository } from '@nestjs/typeorm'
 import { DateTime } from 'luxon'
-import { IsNull, LessThan, Or, Repository } from 'typeorm'
 
 import { AuthRegisterDto } from '../auth/dto/auth-register.dto'
-import { Game } from '../games/entity/game.entity'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
+import type { Game } from '../games/game.types'
+import { OauthPatreonRepository } from '../oauth/oauth-patreon.repository'
 import { PatreonService } from '../oauth/services/patreon.service'
 import { Role } from './role.enum'
-import { User } from './user.entity'
+import type { User } from './user.types'
+import { UsersRepository } from './users.repository'
 
 @Injectable()
 export class UsersService {
     constructor(
-        @InjectRepository(User) private userRepository: Repository<User>,
-        @InjectRepository(OauthPatreon) private oAuthPatreonRepository: Repository<OauthPatreon>,
-        private patreonService: PatreonService,
-        private mailerService: MailerService,
-        private configService: ConfigService,
+        private readonly usersRepository: UsersRepository,
+        private readonly oauthPatreonRepository: OauthPatreonRepository,
+        private readonly patreonService: PatreonService,
+        private readonly mailerService: MailerService,
+        private readonly configService: ConfigService,
     ) {}
 
     async create(createUserDto: AuthRegisterDto): Promise<void> {
-        const user = this.userRepository.create(createUserDto)
         const vgmqClientUrl = this.configService.get<string>('VGMQ_CLIENT_URL')
         if (vgmqClientUrl === undefined) {
             throw new InternalServerErrorException()
         }
         const token = randomBytes(16).toString('hex')
-        await this.userRepository.save(
-            this.userRepository.create({ ...user, confirmationToken: token }),
-        )
+        await this.usersRepository.create({
+            email: createUserDto.email,
+            username: createUserDto.username,
+            password: createUserDto.password,
+            confirmationToken: token,
+        })
         const url = `${vgmqClientUrl}/register/${token}`
         await this.mailerService.sendMail({
-            to: user.email,
+            to: createUserDto.email,
             subject: 'Confirm your VGMQ account',
             template: 'confirmation',
             context: {
@@ -47,70 +48,40 @@ export class UsersService {
     }
 
     async findByEmail(email: string): Promise<User | null> {
-        return this.userRepository.findOne({
-            relations: { patreonAccount: true },
-
-            where: {
-                email: email,
-            },
-        })
+        return this.usersRepository.findByEmail(email)
     }
 
     async findByUsername(username: string): Promise<User | null> {
-        return this.userRepository.findOne({
-            relations: { patreonAccount: true },
-            where: {
-                username: username,
-                enabled: true,
-            },
-        })
+        return this.usersRepository.findByUsername(username, { enabledOnly: true })
     }
 
     async findByConfirmationToken(token: string): Promise<User | null> {
-        return this.userRepository.findOne({
-            relations: { patreonAccount: true },
-            where: {
-                confirmationToken: token,
-            },
-        })
+        return this.usersRepository.findByConfirmationToken(token)
     }
 
-    userHasPlayedTheGame(user: User, game: Game): Promise<User | null> {
-        return this.userRepository
-            .createQueryBuilder('user')
-            .innerJoin('user.games', 'game')
-            .andWhere('game.id = :gameId', { gameId: game.id })
-            .andWhere('user.id = :id', { id: user.id })
-            .getOne()
+    userHasPlayedTheGame(user: Pick<User, 'id'>, game: Pick<Game, 'id'>): Promise<boolean> {
+        return this.usersRepository.hasPlayedGame(user.id, game.id)
     }
 
-    async userHasPlayedTheGameById(userId: number, gameId: number): Promise<boolean> {
-        const user = await this.userRepository
-            .createQueryBuilder('user')
-            .innerJoin('user.games', 'game')
-            .andWhere('game.id = :gameId', { gameId })
-            .andWhere('user.id = :id', { id: userId })
-            .getOne()
-
-        return user !== null
+    userHasPlayedTheGameById(userId: number, gameId: number): Promise<boolean> {
+        return this.usersRepository.hasPlayedGame(userId, gameId)
     }
 
     async isUserPremium(user: User, refreshData = false): Promise<boolean> {
         let oauthPatreon = user.patreonAccount
-            ? await this.oAuthPatreonRepository.findOne({
-                  where: { id: user.patreonAccount.id },
-              })
+            ? await this.oauthPatreonRepository.findById(user.patreonAccount.id)
             : null
         if (oauthPatreon && refreshData) {
             const { access_token, refresh_token } = await this.patreonService.refreshAccessToken(
                 oauthPatreon.refreshToken,
             )
-            oauthPatreon = {
-                ...oauthPatreon,
-                accessToken: access_token,
-                refreshToken: refresh_token,
-            }
-            await this.oAuthPatreonRepository.save(oauthPatreon)
+            oauthPatreon = await this.oauthPatreonRepository.updateTokensAndIdentity(
+                oauthPatreon.id,
+                {
+                    accessToken: access_token,
+                    refreshToken: refresh_token,
+                },
+            )
             oauthPatreon = await this.patreonService.refreshData(oauthPatreon)
         }
         return !!(
@@ -132,18 +103,12 @@ export class UsersService {
      */
     @Cron(CronExpression.EVERY_DAY_AT_6PM)
     async cronUserPremium(): Promise<void> {
-        const users = await this.userRepository.find({
-            where: {
-                premiumCachedAt: Or(
-                    LessThan(DateTime.now().minus({ days: 15 }).toJSDate()),
-                    IsNull(),
-                ),
-            },
-        })
+        const users = await this.usersRepository.findDueForPremiumRefresh(
+            DateTime.now().minus({ days: 15 }).toJSDate(),
+        )
         for (const user of users) {
             try {
-                await this.userRepository.save({
-                    ...user,
+                await this.usersRepository.update(user.id, {
                     premium: await this.isUserPremium(user, true),
                     premiumCachedAt: new Date(),
                 })

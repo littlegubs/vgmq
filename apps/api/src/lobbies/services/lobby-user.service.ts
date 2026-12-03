@@ -1,12 +1,10 @@
 import { InjectQueue } from '@nestjs/bullmq'
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { InjectRepository } from '@nestjs/typeorm'
 import { Queue } from 'bullmq'
 import dayjs from 'dayjs'
-import { Repository } from 'typeorm'
 
-import { LobbyReport, ReportStatus } from '../entities/lobby-report.entity'
+import { LobbyReportsRepository } from '../lobby-reports.repository'
 import { LobbyGateway } from '../lobby.gateway'
 import { LobbyUserRole, LobbyUserStatus, RedisLobbyUser } from '../redis/lobby-redis.types'
 import { LobbyStateRepository } from '../redis/lobby-state.repository'
@@ -19,8 +17,7 @@ export class LobbyUserService {
         private readonly lobbyStateRepository: LobbyStateRepository,
         private readonly lobbyStatService: LobbyStatService,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
-        @InjectRepository(LobbyReport)
-        private readonly lobbyReportRepository: Repository<LobbyReport>,
+        private readonly lobbyReportsRepository: LobbyReportsRepository,
         @Inject(forwardRef(() => LobbyGateway))
         private readonly lobbyGateway: LobbyGateway,
         @Inject(forwardRef(() => LobbyService))
@@ -83,20 +80,14 @@ export class LobbyUserService {
     }
 
     async snapshotPendingReportsBeforeClose(sessionId: number): Promise<void> {
-        const pendingReports = await this.lobbyReportRepository.find({
-            where: {
-                lobbyId: sessionId,
-                status: ReportStatus.Pending,
-            },
-        })
+        const pendingReports = await this.lobbyReportsRepository.findPendingByLobbyId(sessionId)
         if (pendingReports.length === 0) {
             return
         }
 
         const messages = await this.lobbyStateRepository.getMessages(sessionId)
         for (const report of pendingReports) {
-            report.messages = messages
-            await this.lobbyReportRepository.save(report)
+            await this.lobbyReportsRepository.updateMessages(report.id, messages)
         }
     }
 

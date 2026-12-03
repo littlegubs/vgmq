@@ -1,28 +1,10 @@
 import { HttpModule } from '@nestjs/axios'
 import { BullModule } from '@nestjs/bullmq'
 import { Module } from '@nestjs/common'
-import { TypeOrmModule } from '@nestjs/typeorm'
 
-import { DiscordHttpService } from '../discord/discord.http.service'
-import { DiscordService } from '../discord/discord.service'
-import { File } from '../entity/file.entity'
-import { User } from '../users/user.entity'
+import { DiscordModule } from '../discord/discord.module'
+import { FilesRepository } from '../files/files.repository'
 import { AdminGamesController } from './admin-games.controller'
-import { AlternativeName } from './entity/alternative-name.entity'
-import { Collection } from './entity/collection.entity'
-import { ColorPalette } from './entity/color-palette.entity'
-import { Cover } from './entity/cover.entity'
-import { GameAlbum } from './entity/game-album.entity'
-import { GameToMusic } from './entity/game-to-music.entity'
-import { Game } from './entity/game.entity'
-import { Genre } from './entity/genre.entity'
-import { IgdbClient } from './entity/igdb.entity'
-import { MusicAccuracy } from './entity/music-accuracy.entity'
-import { Music } from './entity/music.entity'
-import { Platform } from './entity/platform.entity'
-import { Screenshot } from './entity/screenshot.entity'
-import { Theme } from './entity/theme.entity'
-import { Video } from './entity/video.entity'
 import { GameAlbumController } from './game-album.controller'
 import { GameToMusicController } from './game-to-music.controller'
 import { GameProcessor } from './game.processor'
@@ -30,16 +12,14 @@ import { WebhookController } from './games-webhook.controller'
 import { GamesController } from './games.controller'
 import { IgdbHttpService } from './http/igdb.http.service'
 import { IgdbWebhookProcessor } from './igdb-webhook.processor'
+import { AlternativeNamesRepository } from './repositories/alternative-names.repository'
+import { GameAlbumsRepository } from './repositories/game-albums.repository'
+import { GameToMusicsRepository } from './repositories/game-to-musics.repository'
+import { GamesRepository } from './repositories/games.repository'
+import { TaxonomiesRepository } from './repositories/taxonomies.repository'
 import { GameToMusicsService } from './services/game-to-musics.service'
 import { GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
-import { AlternativeNameSubscriber } from './subscribers/alternative-name.subscriber'
-import { CollectionSubscriber } from './subscribers/collection.subscriber'
-import { GameAlbumcSubscriber } from './subscribers/game-album.subscriber'
-import { GameToMusicSubscriber } from './subscribers/game-to-music.subscriber'
-import { GameSubscriber } from './subscribers/game.subscriber'
-import { MusicAccuracySubscriber } from './subscribers/music-accuracy.subscriber'
-import { GameType } from './entity/game-type.entity'
 
 @Module({
     controllers: [
@@ -50,27 +30,8 @@ import { GameType } from './entity/game-type.entity'
         GameAlbumController,
     ],
     imports: [
-        TypeOrmModule.forFeature([
-            Game,
-            AlternativeName,
-            Cover,
-            IgdbClient,
-            GameAlbum,
-            GameToMusic,
-            GameType,
-            Music,
-            File,
-            User,
-            ColorPalette,
-            MusicAccuracy,
-            Platform,
-            Video,
-            Screenshot,
-            Genre,
-            Theme,
-            Collection,
-        ]),
         HttpModule,
+        DiscordModule,
         BullModule.registerQueue({
             name: 'igdbWebhook',
         }),
@@ -79,20 +40,29 @@ import { GameType } from './entity/game-type.entity'
         }),
     ],
     providers: [
+        FilesRepository,
+        GamesRepository,
+        GameAlbumsRepository,
+        GameToMusicsRepository,
+        TaxonomiesRepository,
+        AlternativeNamesRepository,
         GamesService,
         IgdbService,
         IgdbHttpService,
-        GameToMusicSubscriber,
-        GameSubscriber,
-        AlternativeNameSubscriber,
-        MusicAccuracySubscriber,
+        GameToMusicsService,
         IgdbWebhookProcessor,
         GameProcessor,
-        CollectionSubscriber,
-        DiscordService,
-        DiscordHttpService,
-        GameAlbumcSubscriber,
-        GameToMusicsService,
+    ],
+    exports: [
+        FilesRepository,
+        GamesRepository,
+        GameAlbumsRepository,
+        GameToMusicsRepository,
+        TaxonomiesRepository,
+        AlternativeNamesRepository,
+        GamesService,
+        IgdbService,
+        IgdbHttpService,
     ],
 })
 export class GamesModule {}

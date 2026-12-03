@@ -15,49 +15,43 @@ import {
     UseGuards,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
-import { Request, Response as ExpressReponse } from 'express'
-import { Repository } from 'typeorm'
+import type { Request, Response as ExpressResponse } from 'express'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { DiscordService } from '../discord/discord.service'
+import { PRIVATE_STORAGE } from '../storage/storage.constants'
+import { StorageService } from '../storage/storage.interface'
 import { Role } from '../users/role.enum'
 import { Roles } from '../users/roles.decorator'
 import { RolesGuard } from '../users/roles.guard'
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
 import { AddDerivedGameToMusicDto } from './dto/add-derived-game-to-music.dto'
 import { GameToMusicEditDto } from './dto/game-to-music-edit.dto'
 import { LinkGameToMusicDto } from './dto/link-game-to-music.dto'
-import { GameToMusic, GameToMusicType } from './entity/game-to-music.entity'
-import { Game } from './entity/game.entity'
-import { StorageService } from '../storage/storage.interface'
-import { PRIVATE_STORAGE } from '../storage/storage.constants'
+import { GameToMusicType, type GameToMusic } from './game.types'
+import { GameAlbumsRepository } from './repositories/game-albums.repository'
+import { GameToMusicsRepository } from './repositories/game-to-musics.repository'
+import { GamesRepository } from './repositories/games.repository'
 
 @Controller('admin/game-to-music')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.Admin, Role.SuperAdmin)
 export class GameToMusicController {
     constructor(
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        @InjectRepository(Game) private gameRepository: Repository<Game>,
-        @Inject(PRIVATE_STORAGE) private privatesStorageService: StorageService,
-        private discordService: DiscordService,
-        private configService: ConfigService,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
+        private readonly gamesRepository: GamesRepository,
+        private readonly gameAlbumsRepository: GameAlbumsRepository,
+        @Inject(PRIVATE_STORAGE) private readonly privatesStorageService: StorageService,
+        private readonly discordService: DiscordService,
+        private readonly configService: ConfigService,
     ) {}
 
     @Delete('/:id')
     async delete(@Param('id') id: number, @Req() request: Request): Promise<void> {
+        const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicRepository.findOne({
-            relations: {
-                game: true,
-                derivedGameToMusics: true,
-            },
-            where: {
-                id,
-            },
-        })
-        if (!gameToMusic) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (!gameToMusic || !gameToMusic.game) {
             throw new NotFoundException()
         }
         let content = 'Music deleted:\n'
@@ -70,24 +64,23 @@ export class GameToMusicController {
         // don't try catch here, the message MUST be sent before deleting the file
         await this.discordService.sendUpdateForGame({
             game: gameToMusic.game,
-            content: content,
+            content,
             user,
             type: 'danger',
         })
 
-        await this.gameToMusicRepository.save({ ...gameToMusic, deleted: true, updatedBy: user })
+        await this.gameToMusicsRepository.update(gtmId, { deleted: true })
     }
 
     @Get('/:id/listen')
     async listen(
         @Param('id') id: number,
-        @Req() request: Request,
-        @Response({ passthrough: true }) res: ExpressReponse,
+        @Req() _request: Request,
+        @Response({ passthrough: true }) res: ExpressResponse,
     ): Promise<StreamableFile> {
-        const gameToMusic = await this.gameToMusicRepository.findOneBy({
-            id,
-        })
-        if (!gameToMusic) {
+        const gtmId = Number(id)
+        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (!gameToMusic || !gameToMusic.music.file) {
             throw new NotFoundException()
         }
         const buffer = await this.privatesStorageService.getObject(gameToMusic.music.file.path)
@@ -104,25 +97,79 @@ export class GameToMusicController {
         @Param('id') id: number,
         @Body() musicEditDto: GameToMusicEditDto,
     ): Promise<GameToMusic> {
+        const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicRepository.findOne({
-            relations: { game: true, album: true, updatedBy: true },
-            where: {
-                id: id,
-            },
-        })
-        if (!gameToMusic) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (!gameToMusic || !gameToMusic.game) {
             throw new NotFoundException()
         }
-        return this.gameToMusicRepository.save({
-            ...gameToMusic,
-            ...(musicEditDto.title && { title: musicEditDto.title }),
-            ...(musicEditDto.artist && { artist: musicEditDto.artist }),
-            ...(musicEditDto.disk !== undefined && { disk: musicEditDto.disk }),
-            ...(musicEditDto.track && { track: musicEditDto.track }),
-            ...(musicEditDto.album !== undefined && { album: musicEditDto.album }),
-            updatedBy: user,
+
+        const nextTitle = musicEditDto.title ? musicEditDto.title : gameToMusic.title
+        const nextArtist = musicEditDto.artist ? musicEditDto.artist : gameToMusic.artist
+        const nextDisk = musicEditDto.disk !== undefined ? musicEditDto.disk : gameToMusic.disk
+        const nextTrack = musicEditDto.track ? musicEditDto.track : gameToMusic.track
+        const nextAlbumId =
+            musicEditDto.album !== undefined
+                ? (musicEditDto.album?.id ?? null)
+                : gameToMusic.albumId
+
+        await this.gameToMusicsRepository.update(gtmId, {
+            title: nextTitle,
+            artist: nextArtist,
+            disk: nextDisk,
+            track: nextTrack,
+            albumId: nextAlbumId,
         })
+
+        const updatedTitle = Boolean(musicEditDto.title && gameToMusic.title !== musicEditDto.title)
+        const updatedArtist = Boolean(
+            musicEditDto.artist && gameToMusic.artist !== musicEditDto.artist,
+        )
+        const albumDidUpdate =
+            musicEditDto.album !== undefined && gameToMusic.albumId !== nextAlbumId
+
+        if (updatedTitle || updatedArtist || albumDidUpdate) {
+            try {
+                let content = `Updated music: \n`
+                const oldTitle = gameToMusic.title ?? gameToMusic.music.title
+                content += `- **title**: ${
+                    updatedTitle && oldTitle !== nextTitle ? `${oldTitle} **→** ` : ''
+                }${nextTitle ?? gameToMusic.music.title}\n`
+
+                const oldArtist = gameToMusic.artist ?? gameToMusic.music.artist
+                content += `- **artist**: ${
+                    updatedArtist && oldArtist !== nextArtist ? `${oldArtist} **→** ` : ''
+                }${nextArtist ?? gameToMusic.music.artist}\n`
+
+                const oldAlbumName = gameToMusic.album?.name
+                let newAlbumName: string | undefined
+                if (musicEditDto.album === undefined) {
+                    newAlbumName = oldAlbumName
+                } else if (nextAlbumId !== null) {
+                    const album =
+                        await this.gameAlbumsRepository.findByIdWithGameAndCover(nextAlbumId)
+                    newAlbumName = album?.name
+                }
+
+                content += `- **album**: ${
+                    albumDidUpdate && oldAlbumName !== newAlbumName ? `${oldAlbumName} **→** ` : ''
+                } ${oldAlbumName !== newAlbumName ? newAlbumName : (newAlbumName ?? oldAlbumName)}`
+
+                void this.discordService.sendUpdateForGame({
+                    game: gameToMusic.game,
+                    content,
+                    user,
+                })
+            } catch (e) {
+                console.error(e)
+            }
+        }
+
+        const updated = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (!updated) {
+            throw new NotFoundException()
+        }
+        return updated
     }
 
     @Post('/:id/add-derived')
@@ -131,33 +178,17 @@ export class GameToMusicController {
         @Param('id') id: number,
         @Body() derivedGameToMusicDto: AddDerivedGameToMusicDto,
     ): Promise<GameToMusic | null> {
+        const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicRepository.findOne({
-            relations: { game: true },
-            where: {
-                id,
-                type: GameToMusicType.Original,
-            },
-        })
-        if (!gameToMusic) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (!gameToMusic || !gameToMusic.game || gameToMusic.type !== GameToMusicType.Original) {
             throw new NotFoundException()
         }
-        const game = await this.gameRepository.findOneBy({
-            id: derivedGameToMusicDto.gameId,
-        })
+        const game = await this.gamesRepository.findById(Number(derivedGameToMusicDto.gameId))
         if (!game) {
             throw new BadRequestException()
         }
-        await this.gameToMusicRepository.save({
-            ...gameToMusic,
-            id: undefined,
-            originalGameToMusic: gameToMusic,
-            game,
-            type: GameToMusicType.Reused,
-            playNumber: 0,
-            guessAccuracy: null,
-            addedBy: user,
-        })
+        await this.gameToMusicsRepository.createDerived(gameToMusic, game.id, user.id)
 
         try {
             let content = 'Music added:\n'
@@ -168,7 +199,7 @@ export class GameToMusicController {
             )}/admin/games/${gameToMusic.game.slug})`
             void this.discordService.sendUpdateForGame({
                 game,
-                content: content,
+                content,
                 user,
                 type: 'success',
             })
@@ -176,12 +207,7 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicRepository.findOne({
-            relations: ['derivedGameToMusics', 'derivedGameToMusics.game'],
-            where: {
-                id,
-            },
-        })
+        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
     }
 
     @Patch('/:id/link')
@@ -190,24 +216,20 @@ export class GameToMusicController {
         @Param('id') id: number,
         @Body() linkGameToMusicDto: LinkGameToMusicDto,
     ): Promise<GameToMusic | null> {
+        const gtmId = Number(id)
         const user = request.user as User
-        const originalGameToMusic = await this.gameToMusicRepository.findOne({
-            relations: { game: true },
-            where: {
-                id,
-                type: GameToMusicType.Original,
-            },
-        })
-        if (!originalGameToMusic) {
+        const originalGameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (
+            !originalGameToMusic ||
+            !originalGameToMusic.game ||
+            originalGameToMusic.type !== GameToMusicType.Original
+        ) {
             throw new NotFoundException()
         }
-        const gameToMusicToBeDerived = await this.gameToMusicRepository.findOne({
-            relations: { game: true },
-            where: {
-                id: linkGameToMusicDto.gameToMusicId,
-            },
-        })
-        if (!gameToMusicToBeDerived) {
+        const gameToMusicToBeDerived = await this.gameToMusicsRepository.findByIdHydrated(
+            Number(linkGameToMusicDto.gameToMusicId),
+        )
+        if (!gameToMusicToBeDerived || !gameToMusicToBeDerived.game) {
             throw new NotFoundException()
         }
         if (gameToMusicToBeDerived.type === GameToMusicType.Reused) {
@@ -219,9 +241,8 @@ export class GameToMusicController {
             throw new BadRequestException('A link cannot be made on the same game')
         }
 
-        await this.gameToMusicRepository.save({
-            ...gameToMusicToBeDerived,
-            originalGameToMusic,
+        await this.gameToMusicsRepository.update(gameToMusicToBeDerived.id, {
+            originalGameToMusicId: originalGameToMusic.id,
             type: GameToMusicType.Reused,
         })
 
@@ -246,12 +267,7 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicRepository.findOne({
-            relations: ['derivedGameToMusics', 'derivedGameToMusics.game'],
-            where: {
-                id,
-            },
-        })
+        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
     }
 
     @Patch('/:id/unlink')
@@ -260,32 +276,30 @@ export class GameToMusicController {
         @Param('id') id: number,
         @Body() linkGameToMusicDto: LinkGameToMusicDto,
     ): Promise<GameToMusic | null> {
+        const gtmId = Number(id)
         const user = request.user as User
-        const originalGameToMusic = await this.gameToMusicRepository.findOne({
-            relations: { game: true },
-            where: {
-                id,
-                type: GameToMusicType.Original,
-            },
-        })
-        if (!originalGameToMusic) {
+        const originalGameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        if (
+            !originalGameToMusic ||
+            !originalGameToMusic.game ||
+            originalGameToMusic.type !== GameToMusicType.Original
+        ) {
             throw new NotFoundException()
         }
-        const gameToMusicToUnlink = await this.gameToMusicRepository.findOne({
-            relations: { originalGameToMusic: true, game: true },
-            where: {
-                id: linkGameToMusicDto.gameToMusicId,
-                type: GameToMusicType.Reused,
-                originalGameToMusic: { id: originalGameToMusic.id },
-            },
-        })
-        if (!gameToMusicToUnlink) {
+        const gameToMusicToUnlink = await this.gameToMusicsRepository.findByIdHydrated(
+            Number(linkGameToMusicDto.gameToMusicId),
+        )
+        if (
+            !gameToMusicToUnlink ||
+            !gameToMusicToUnlink.game ||
+            gameToMusicToUnlink.type !== GameToMusicType.Reused ||
+            gameToMusicToUnlink.originalGameToMusicId !== originalGameToMusic.id
+        ) {
             throw new NotFoundException()
         }
 
-        await this.gameToMusicRepository.save({
-            ...gameToMusicToUnlink,
-            originalGameToMusic: null,
+        await this.gameToMusicsRepository.update(gameToMusicToUnlink.id, {
+            originalGameToMusicId: null,
             type: GameToMusicType.Original,
         })
 
@@ -310,11 +324,6 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicRepository.findOne({
-            relations: ['derivedGameToMusics', 'derivedGameToMusics.game'],
-            where: {
-                id,
-            },
-        })
+        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
     }
 }

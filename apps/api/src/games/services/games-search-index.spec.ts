@@ -1,43 +1,26 @@
+import { createHash } from 'node:crypto'
+
 import { PATH_METADATA } from '@nestjs/common/constants'
 import { ConfigService } from '@nestjs/config'
 import type { Request, Response } from 'express'
-import { createHash } from 'node:crypto'
 import { RedisClientType } from 'redis'
-import { Repository } from 'typeorm'
 
 import { DiscordService } from '../../discord/discord.service'
-import { File } from '../../entity/file.entity'
+import { FilesRepository } from '../../files/files.repository'
 import { StorageService } from '../../storage/storage.interface'
-import { User } from '../../users/user.entity'
-import { AlternativeName } from '../entity/alternative-name.entity'
-import { Collection } from '../entity/collection.entity'
-import { ColorPalette } from '../entity/color-palette.entity'
-import { Cover } from '../entity/cover.entity'
-import { GameAlbum } from '../entity/game-album.entity'
-import { GameToMusic } from '../entity/game-to-music.entity'
-import { Game } from '../entity/game.entity'
-import { Genre } from '../entity/genre.entity'
-import { Music } from '../entity/music.entity'
-import { Platform } from '../entity/platform.entity'
-import { Theme } from '../entity/theme.entity'
 import { GamesController } from '../games.controller'
 import { IgdbHttpService } from '../http/igdb.http.service'
+import { AlternativeNamesRepository } from '../repositories/alternative-names.repository'
+import { GameAlbumsRepository } from '../repositories/game-albums.repository'
+import { GameToMusicsRepository } from '../repositories/game-to-musics.repository'
+import { GamesRepository } from '../repositories/games.repository'
+import { TaxonomiesRepository } from '../repositories/taxonomies.repository'
 import {
     GamesService,
     SEARCH_INDEX_CACHE_KEY,
     SEARCH_INDEX_CACHE_TTL_SECONDS,
 } from './games.service'
 import { IgdbService } from './igdb.service'
-
-function createNameQueryBuilderMock(rows: Array<{ name: string }>) {
-    return {
-        select: vi.fn().mockReturnThis(),
-        innerJoin: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        andWhere: vi.fn().mockReturnThis(),
-        getRawMany: vi.fn().mockResolvedValue(rows),
-    }
-}
 
 function createResponseMock() {
     const headers: Record<string, string> = {}
@@ -71,26 +54,22 @@ function createResponseMock() {
 describe('Games search-index (Step 2.1)', () => {
     describe('GamesService.getSearchIndex & invalidateSearchIndexCache', () => {
         const makeService = (opts?: {
-            gameRows?: Array<{ name: string }>
-            altRows?: Array<{ name: string }>
-            collectionRows?: Array<{ name: string }>
+            gameNames?: string[]
+            altNames?: string[]
+            collectionNames?: string[]
             redisGet?: ReturnType<typeof vi.fn>
             redisSet?: ReturnType<typeof vi.fn>
             redisDel?: ReturnType<typeof vi.fn>
         }) => {
-            const gameQb = createNameQueryBuilderMock(opts?.gameRows ?? [])
-            const altQb = createNameQueryBuilderMock(opts?.altRows ?? [])
-            const collectionQb = createNameQueryBuilderMock(opts?.collectionRows ?? [])
-
-            const gameRepository = {
-                createQueryBuilder: vi.fn().mockReturnValue(gameQb),
-            } as unknown as Repository<Game>
-            const alternativeNameRepository = {
-                createQueryBuilder: vi.fn().mockReturnValue(altQb),
-            } as unknown as Repository<AlternativeName>
-            const collectionRepository = {
-                createQueryBuilder: vi.fn().mockReturnValue(collectionQb),
-            } as unknown as Repository<Collection>
+            const gamesRepository = {
+                findEnabledGameNames: vi.fn().mockResolvedValue(opts?.gameNames ?? []),
+            } as unknown as GamesRepository
+            const alternativeNamesRepository = {
+                findEnabledNamesOfEnabledGames: vi.fn().mockResolvedValue(opts?.altNames ?? []),
+            } as unknown as AlternativeNamesRepository
+            const taxonomiesRepository = {
+                findAllCollectionNames: vi.fn().mockResolvedValue(opts?.collectionNames ?? []),
+            } as unknown as TaxonomiesRepository
 
             const redisClient = {
                 get: opts?.redisGet ?? vi.fn().mockResolvedValue(null),
@@ -99,15 +78,12 @@ describe('Games search-index (Step 2.1)', () => {
             } as unknown as RedisClientType
 
             const service = new GamesService(
-                gameRepository,
-                {} as Repository<Cover>,
-                {} as Repository<ColorPalette>,
-                {} as Repository<Music>,
-                {} as Repository<GameToMusic>,
-                {} as Repository<File>,
-                alternativeNameRepository,
-                {} as Repository<GameAlbum>,
-                collectionRepository,
+                gamesRepository,
+                {} as GameAlbumsRepository,
+                {} as GameToMusicsRepository,
+                taxonomiesRepository,
+                alternativeNamesRepository,
+                {} as FilesRepository,
                 {} as StorageService,
                 {} as StorageService,
                 {} as DiscordService,
@@ -117,36 +93,29 @@ describe('Games search-index (Step 2.1)', () => {
 
             return {
                 service,
-                gameRepository,
-                alternativeNameRepository,
-                collectionRepository,
-                gameQb,
-                altQb,
-                collectionQb,
+                gamesRepository,
+                alternativeNamesRepository,
+                taxonomiesRepository,
             }
         }
 
         it('queries enabled games, enabled alternative names of enabled games, and collections, deduplicates, sorts by code unit, computes SHA-1 ETag, and caches in Redis', async () => {
             const redisSet = vi.fn().mockResolvedValue('OK')
-            const { service, gameQb, altQb, collectionQb } = makeService({
-                gameRows: [
-                    { name: 'Zelda' },
-                    { name: 'Pokémon' },
-                    { name: 'Halo' },
-                    { name: 'Halo' },
-                ],
-                altRows: [{ name: 'Pocket Monsters' }, { name: 'Halo' }],
-                collectionRows: [{ name: 'The Legend of Zelda' }, { name: 'Halo' }],
-                redisSet,
-            })
+            const { service, gamesRepository, alternativeNamesRepository, taxonomiesRepository } =
+                makeService({
+                    gameNames: ['Zelda', 'Pokémon', 'Halo', 'Halo'],
+                    altNames: ['Pocket Monsters', 'Halo'],
+                    collectionNames: ['The Legend of Zelda', 'Halo'],
+                    redisSet,
+                })
 
             const result = await service.getSearchIndex()
 
-            expect(gameQb.where).toHaveBeenCalledWith('g.enabled = 1')
-            expect(altQb.innerJoin).toHaveBeenCalledWith('an.game', 'g')
-            expect(altQb.where).toHaveBeenCalledWith('an.enabled = 1')
-            expect(altQb.andWhere).toHaveBeenCalledWith('g.enabled = 1')
-            expect(collectionQb.select).toHaveBeenCalledWith('c.name', 'name')
+            expect(gamesRepository.findEnabledGameNames).toHaveBeenCalledTimes(1)
+            expect(alternativeNamesRepository.findEnabledNamesOfEnabledGames).toHaveBeenCalledTimes(
+                1,
+            )
+            expect(taxonomiesRepository.findAllCollectionNames).toHaveBeenCalledTimes(1)
 
             const expectedPayload = {
                 games: ['Halo', 'Pocket Monsters', 'Pokémon', 'Zelda'],
@@ -170,22 +139,22 @@ describe('Games search-index (Step 2.1)', () => {
                 payloadJson: '{"games":["Halo"],"collections":[]}',
             }
             const redisGet = vi.fn().mockResolvedValue(JSON.stringify(cached))
-            const { service, gameRepository, alternativeNameRepository, collectionRepository } =
+            const { service, gamesRepository, alternativeNamesRepository, taxonomiesRepository } =
                 makeService({ redisGet })
 
             const result = await service.getSearchIndex()
 
             expect(result).toEqual(cached)
-            expect(gameRepository.createQueryBuilder).not.toHaveBeenCalled()
-            expect(alternativeNameRepository.createQueryBuilder).not.toHaveBeenCalled()
-            expect(collectionRepository.createQueryBuilder).not.toHaveBeenCalled()
+            expect(gamesRepository.findEnabledGameNames).not.toHaveBeenCalled()
+            expect(alternativeNamesRepository.findEnabledNamesOfEnabledGames).not.toHaveBeenCalled()
+            expect(taxonomiesRepository.findAllCollectionNames).not.toHaveBeenCalled()
         })
 
         it('falls back to DB when Redis read or write fails', async () => {
             const redisGet = vi.fn().mockRejectedValue(new Error('Redis down'))
             const redisSet = vi.fn().mockRejectedValue(new Error('Redis down'))
             const { service } = makeService({
-                gameRows: [{ name: 'Okami' }],
+                gameNames: ['Okami'],
                 redisGet,
                 redisSet,
             })
@@ -227,13 +196,9 @@ describe('Games search-index (Step 2.1)', () => {
             const controller = new GamesController(
                 { getSearchIndex } as unknown as GamesService,
                 {} as IgdbService,
-                {} as Repository<Game>,
-                {} as Repository<User>,
+                {} as GamesRepository,
+                {} as TaxonomiesRepository,
                 {} as IgdbHttpService,
-                {} as Repository<Platform>,
-                {} as Repository<Collection>,
-                {} as Repository<Genre>,
-                {} as Repository<Theme>,
             )
             return { controller, getSearchIndex }
         }

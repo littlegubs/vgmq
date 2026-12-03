@@ -1,26 +1,25 @@
 import { Controller, Get, NotFoundException, Query, Redirect, Req, UseGuards } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
-import { Request } from 'express'
-import { Repository } from 'typeorm'
+import type { Request } from 'express'
 
 import { AuthService } from '../auth/auth.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
+import { UsersRepository } from '../users/users.repository'
 import { UsersService } from '../users/users.service'
-import { OauthPatreon } from './entities/oauth-patreon.entity'
 import { GoogleOauthGuard } from './guards/google-auth.guard'
+import { OauthPatreonRepository } from './oauth-patreon.repository'
 import { PatreonService } from './services/patreon.service'
 
 @Controller('oauth')
 export class OauthController {
     constructor(
-        private patreonService: PatreonService,
-        private usersService: UsersService,
-        private authService: AuthService,
-        private configService: ConfigService,
-        @InjectRepository(OauthPatreon) private oauthPatreonRepository: Repository<OauthPatreon>,
-        @InjectRepository(User) private userRepository: Repository<User>,
+        private readonly patreonService: PatreonService,
+        private readonly usersService: UsersService,
+        private readonly authService: AuthService,
+        private readonly configService: ConfigService,
+        private readonly oauthPatreonRepository: OauthPatreonRepository,
+        private readonly usersRepository: UsersRepository,
     ) {}
 
     @Get('patreon')
@@ -31,10 +30,12 @@ export class OauthController {
     ): Promise<{ userFullName: string }> {
         const user = request.user as User
         const { fullName, entity } = await this.patreonService.linkUserToPatreon(code, user)
-        await this.userRepository.save({
+        const premium = await this.usersService.isUserPremium({
             ...user,
             patreonAccount: entity,
-            premium: await this.usersService.isUserPremium(user),
+        })
+        await this.usersRepository.update(user.id, {
+            premium,
             premiumCachedAt: new Date(),
         })
         return { userFullName: fullName }
@@ -44,16 +45,19 @@ export class OauthController {
     @UseGuards(JwtAuthGuard)
     async refreshPatreonData(@Req() request: Request): Promise<void> {
         const user = request.user as User
-        const oauthPatreon = await this.oauthPatreonRepository.findOne({
-            relations: { user: true },
-            where: { user: { id: user.id } },
-        })
+        const oauthPatreon = await this.oauthPatreonRepository.findByUserId(user.id)
         if (oauthPatreon === null) {
             throw new NotFoundException()
         }
-        await this.userRepository.save({
-            ...user,
-            premium: await this.usersService.isUserPremium(user, true),
+        const premium = await this.usersService.isUserPremium(
+            {
+                ...user,
+                patreonAccount: oauthPatreon,
+            },
+            true,
+        )
+        await this.usersRepository.update(user.id, {
+            premium,
             premiumCachedAt: new Date(),
         })
     }

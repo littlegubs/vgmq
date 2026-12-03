@@ -1,13 +1,16 @@
+import * as process from 'node:process'
+import { join } from 'path'
+
 import { BullModule } from '@nestjs/bullmq'
 import { Logger, Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
-import { TypeOrmModule } from '@nestjs/typeorm'
+import { ServeStaticModule } from '@nestjs/serve-static'
+import { DatabaseModule } from '@vgmq/db'
 import { createNodeRedisClient } from 'bullmq'
 import * as Joi from 'joi'
 import { LoggerModule } from 'nestjs-pino'
 import { createClient } from 'redis'
-import { DataSource } from 'typeorm'
 
 import { AdminModule } from './admin/admin.module'
 import { AlternativeNamesModule } from './alternative-names/alternative-names.module'
@@ -18,16 +21,10 @@ import { DiscordModule } from './discord/discord.module'
 import { GamesModule } from './games/games.module'
 import { LobbyModule } from './lobbies/lobby.module'
 import { MailModule } from './mail/mail.module'
-import { MusicsModule } from './musics/musics.module'
 import { OauthModule } from './oauth/oauth.module'
 import { RedisModule } from './redis/redis.module'
-import { FileSubscriber } from './subscribers/file.subscriber'
-import { UsersModule } from './users/users.module'
 import { StorageModule } from './storage/storage.module'
-import { ServeStaticModule } from '@nestjs/serve-static'
-import { join } from 'path'
-import * as process from 'node:process'
-import { dataSourceOptions } from '../ormconfig'
+import { UsersModule } from './users/users.module'
 
 @Module({
     imports: [
@@ -60,7 +57,31 @@ import { dataSourceOptions } from '../ormconfig'
             }),
             inject: [ConfigService],
         }),
-        TypeOrmModule.forRoot(dataSourceOptions),
+        DatabaseModule.registerAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (configService: ConfigService) => ({
+                host:
+                    configService.get<string>('PG_DB_HOST') ??
+                    configService.get<string>('DATABASE_HOST', 'localhost'),
+                port: Number(
+                    configService.get<string>('PG_DB_PORT') ??
+                        configService.get<string>('DATABASE_PORT', '5433'),
+                ),
+                user:
+                    configService.get<string>('PG_DB_USER') ??
+                    configService.get<string>('DATABASE_USERNAME', 'postgres'),
+                password:
+                    configService.get<string>('PG_DB_PASSWORD') ??
+                    configService.get<string>('DATABASE_PASSWORD', 'yoyo'),
+                database:
+                    configService.get<string>('PG_DB_NAME') ??
+                    configService.get<string>('DATABASE_NAME', 'vgmq'),
+                ssl:
+                    (configService.get<string>('PG_DB_SSL') ??
+                        configService.get<string>('DATABASE_SSL')) === 'true',
+            }),
+        }),
         BullModule.forRootAsync({
             useFactory: (configService: ConfigService) => {
                 const logger = new Logger('BullModule')
@@ -98,7 +119,6 @@ import { dataSourceOptions } from '../ormconfig'
         AuthModule,
         GamesModule,
         AlternativeNamesModule,
-        MusicsModule,
         LobbyModule,
         MailModule,
         AdminModule,
@@ -107,8 +127,6 @@ import { dataSourceOptions } from '../ormconfig'
         RedisModule,
     ],
     controllers: [AppController],
-    providers: [AppService, FileSubscriber],
+    providers: [AppService],
 })
-export class AppModule {
-    constructor(private dataSource: DataSource) {}
-}
+export class AppModule {}

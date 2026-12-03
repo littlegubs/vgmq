@@ -1,13 +1,13 @@
 import { HttpService } from '@nestjs/axios'
 import { HttpException, Injectable, InternalServerErrorException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
 import { AxiosError } from 'axios'
 import { catchError, firstValueFrom } from 'rxjs'
-import { DeepPartial, Repository } from 'typeorm'
 
-import { User } from '../../users/user.entity'
-import { OauthPatreon } from '../entities/oauth-patreon.entity'
+import type { User } from '../../users/user.types'
+import { UsersRepository } from '../../users/users.repository'
+import { OauthPatreonRepository } from '../oauth-patreon.repository'
+import type { OauthPatreon } from '../oauth-patreon.types'
 
 interface PatreonToken {
     access_token: string
@@ -69,10 +69,10 @@ export class PatreonService {
     private readonly VGMQClientUrl: string
 
     constructor(
-        private httpService: HttpService,
-        private configService: ConfigService,
-        @InjectRepository(OauthPatreon) private oauthPatreonRepository: Repository<OauthPatreon>,
-        @InjectRepository(User) private userRepository: Repository<User>,
+        private readonly httpService: HttpService,
+        private readonly configService: ConfigService,
+        private readonly oauthPatreonRepository: OauthPatreonRepository,
+        private readonly usersRepository: UsersRepository,
     ) {
         const patreonClientId = this.configService.get('PATREON_CLIENT_ID')
         const patreonClientSecret = this.configService.get('PATREON_CLIENT_SECRET')
@@ -109,7 +109,7 @@ export class PatreonService {
     async linkUserToPatreon(
         code: string,
         user: User,
-    ): Promise<{ entity: DeepPartial<OauthPatreon>; fullName: string }> {
+    ): Promise<{ entity: OauthPatreon; fullName: string }> {
         const formData = new FormData()
         formData.append('code', code)
         formData.append('grant_type', 'authorization_code')
@@ -124,40 +124,32 @@ export class PatreonService {
         )
 
         const identityData = await this.getIdentity(tokenData)
-        let oauthPatreon: DeepPartial<OauthPatreon> | null =
-            await this.oauthPatreonRepository.findOne({
-                relations: { user: true },
-                where: {
-                    patreonUserId: identityData.data.id,
-                },
-            })
-        if (oauthPatreon === null) {
-            oauthPatreon = this.oauthPatreonRepository.create({
-                patreonUserId: identityData.data.id,
-            })
-        }
-        oauthPatreon = {
-            ...oauthPatreon,
+        const existing = await this.oauthPatreonRepository.findByPatreonUserId(identityData.data.id)
+        const extracted = this.extractIdentityData(identityData)
+
+        const saved = await this.oauthPatreonRepository.upsertByPatreonUserId({
+            patreonUserId: identityData.data.id,
             accessToken: tokenData.access_token,
             refreshToken: tokenData.refresh_token,
-            user: {
-                id: user.id,
-            },
-        }
-        oauthPatreon = this.setIdentityDataInEntity(identityData, oauthPatreon)
-        oauthPatreon = await this.oauthPatreonRepository.save(oauthPatreon)
+            userId: user.id,
+            campaignLifetimeSupportCents:
+                extracted.campaignLifetimeSupportCents ??
+                existing?.campaignLifetimeSupportCents ??
+                0,
+            currentlyEntitledTiers:
+                extracted.currentlyEntitledTiers ?? existing?.currentlyEntitledTiers ?? [],
+        })
 
-        return { entity: oauthPatreon, fullName: identityData.data.attributes.full_name }
+        return { entity: saved, fullName: identityData.data.attributes.full_name }
     }
 
-    private setIdentityDataInEntity(
-        identityData: PatreonIdentity,
-        oauthPatreon: DeepPartial<OauthPatreon>,
-    ): DeepPartial<OauthPatreon> {
+    private extractIdentityData(identityData: PatreonIdentity): {
+        campaignLifetimeSupportCents?: number
+        currentlyEntitledTiers?: string[]
+    } {
         // Information about the user pledge should be in the first array, still making sure tho
         if (identityData.included?.[0] && identityData.included[0].type === 'member') {
-            oauthPatreon = {
-                ...oauthPatreon,
+            return {
                 campaignLifetimeSupportCents:
                     identityData.included[0].attributes.campaign_lifetime_support_cents,
                 currentlyEntitledTiers:
@@ -166,19 +158,13 @@ export class PatreonService {
                     ),
             }
         }
-        return oauthPatreon
+        return {}
     }
 
     async unlinkUserToPatreon(user: User): Promise<void> {
-        const oauthPatreon = await this.oauthPatreonRepository.findOne({
-            relations: { user: true },
-            where: {
-                user: { id: user.id },
-            },
-        })
-        if (oauthPatreon !== null) {
-            await this.oauthPatreonRepository.remove(oauthPatreon)
-            await this.userRepository.save({ ...user, premiumCachedAt: null })
+        const deleted = await this.oauthPatreonRepository.deleteByUserId(user.id)
+        if (deleted) {
+            await this.usersRepository.update(user.id, { premiumCachedAt: null })
         }
     }
 
@@ -217,9 +203,13 @@ export class PatreonService {
             refresh_token: oauthPatreon.refreshToken,
         })
 
-        oauthPatreon = this.setIdentityDataInEntity(identityData, oauthPatreon) as OauthPatreon
-        await this.oauthPatreonRepository.save(oauthPatreon)
-        return oauthPatreon
+        const extracted = this.extractIdentityData(identityData)
+        return this.oauthPatreonRepository.updateTokensAndIdentity(oauthPatreon.id, {
+            campaignLifetimeSupportCents:
+                extracted.campaignLifetimeSupportCents ?? oauthPatreon.campaignLifetimeSupportCents,
+            currentlyEntitledTiers:
+                extracted.currentlyEntitledTiers ?? oauthPatreon.currentlyEntitledTiers,
+        })
     }
 
     async refreshAccessToken(refreshToken: string): Promise<PatreonToken> {

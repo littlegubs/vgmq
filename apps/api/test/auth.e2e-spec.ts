@@ -2,7 +2,6 @@ import { INestApplication, UnauthorizedException } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { JwtModule, JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
-import { getRepositoryToken } from '@nestjs/typeorm'
 import { useContainer } from 'class-validator'
 import cookieParser from 'cookie-parser'
 import request from 'supertest'
@@ -13,7 +12,8 @@ import { JwtRefreshTokenStrategy } from '../src/auth/strategies/jwt-refresh-toke
 import { JwtStrategy } from '../src/auth/strategies/jwt.strategy'
 import { exceptionPipe } from '../src/exception.pipe'
 import { UserExistsRule } from '../src/users/unique.validator'
-import { User } from '../src/users/user.entity'
+import type { User } from '../src/users/user.types'
+import { UsersRepository } from '../src/users/users.repository'
 import { UsersService } from '../src/users/users.service'
 
 describe('AuthController (e2e)', () => {
@@ -56,7 +56,7 @@ describe('AuthController (e2e)', () => {
             controllers: [AuthController],
             providers: [
                 UserExistsRule,
-                { provide: getRepositoryToken(User), useValue: {} },
+                { provide: UsersRepository, useValue: {} },
                 {
                     provide: UsersService,
                     useValue: { create: (): { username: string } => ({ username: 'test' }) },
@@ -244,7 +244,7 @@ describe('AuthController (e2e)', () => {
         })
         it('should return 201 with access token', () => {
             vi.spyOn(jwtRefreshTokenStrategy, 'validate').mockImplementationOnce(() =>
-                Promise.resolve(new User()),
+                Promise.resolve({ id: 1, username: 'yoyo', roles: ['user'] } as User),
             )
             return request(app.getHttpServer())
                 .post('/auth/refresh')
@@ -295,7 +295,7 @@ describe('AuthController (e2e)', () => {
         })
         it('should return 200', () => {
             vi.spyOn(jwtStrategy, 'validate').mockImplementationOnce(() =>
-                Promise.resolve(new User()),
+                Promise.resolve({ id: 1, username: 'yoyo', roles: ['user'] } as User),
             )
             return request(app.getHttpServer())
                 .get('/auth/logout')

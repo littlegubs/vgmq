@@ -1,17 +1,13 @@
 import { InjectQueue } from '@nestjs/bullmq'
 import { forwardRef, Inject, Injectable, InternalServerErrorException } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
+import type { Database, GameScreenshot, GameVideo } from '@vgmq/db'
+import { KYSELY_DB } from '@vgmq/db'
 import { Queue } from 'bullmq'
+import { sql, type Kysely, type SelectQueryBuilder } from 'kysely'
 import { Duration } from 'luxon'
-import { Brackets, DataSource, In, Repository, SelectQueryBuilder } from 'typeorm'
 
-import { Collection } from '../../games/entity/collection.entity'
-import { GameToMusic, GameToMusicType } from '../../games/entity/game-to-music.entity'
-import { Game } from '../../games/entity/game.entity'
-import { Genre } from '../../games/entity/genre.entity'
-import { Screenshot } from '../../games/entity/screenshot.entity'
-import { Theme } from '../../games/entity/theme.entity'
-import { Video } from '../../games/entity/video.entity'
+import { GameToMusicType, type GameSummary, type GameToMusic } from '../../games/game.types'
+import { GameToMusicsRepository } from '../../games/repositories/game-to-musics.repository'
 import { LobbyGateway } from '../lobby.gateway'
 import {
     LobbyDifficulties,
@@ -28,18 +24,17 @@ import { LobbyService } from './lobby.service'
 
 const MAX_INFINITE_LOAD_RETRIES = 10
 
+type NamedTaxonomyRef = { id: number; name: string }
+
 @Injectable()
 export class LobbyMusicLoaderService {
     constructor(
         private readonly lobbyStateRepository: LobbyStateRepository,
-        @InjectRepository(Game) private gameRepository: Repository<Game>,
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        @InjectRepository(Video) private videoRepository: Repository<Video>,
-        @InjectRepository(Screenshot) private screenshotRepository: Repository<Screenshot>,
-        @Inject(forwardRef(() => LobbyGateway)) private lobbyGateway: LobbyGateway,
-        @InjectQueue('lobby') private lobbyQueue: Queue,
-        @Inject(forwardRef(() => LobbyService)) private lobbyService: LobbyService,
-        private datasource: DataSource,
+        @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
+        @Inject(forwardRef(() => LobbyGateway)) private readonly lobbyGateway: LobbyGateway,
+        @InjectQueue('lobby') private readonly lobbyQueue: Queue,
+        @Inject(forwardRef(() => LobbyService)) private readonly lobbyService: LobbyService,
     ) {}
 
     /**
@@ -55,86 +50,66 @@ export class LobbyMusicLoaderService {
         let contributeMissingData = lobby.allowContributeToMissingData
             ? Math.random() > (await this.lobbyService.getMusicAccuracyRatio(lobby))
             : false
-        // TODO refactor into more functions to prevent too much duplicates
-        const gameQueryBuilder = this.gameRepository
-            .createQueryBuilder('game')
-            .select('game.id')
-            .innerJoin('game.musics', 'gameToMusic')
-            .innerJoin('gameToMusic.music', 'music')
-            .andWhere('game.enabled = 1')
-            .andWhere('gameToMusic.deleted = 0')
-            .andWhere('music.duration >= :guessTime')
-            .setParameter('guessTime', lobby.guessTime)
-            .groupBy('game.id')
-            .orderBy('RAND()')
+
+        let gameQuery = this.db
+            .selectFrom('games')
+            .innerJoin('game_to_musics as gtm', 'gtm.game_id', 'games.id')
+            .innerJoin('musics as m', 'm.id', 'gtm.music_id')
+            .select('games.id')
+            .where('games.enabled', '=', true)
+            .where('gtm.deleted', '=', false)
+            .where('m.duration', '>=', lobby.guessTime)
+            .groupBy('games.id')
+            .orderBy(sql`random()`)
 
         // Fetch from the top 250 games for public lobbies EASY and MEDIUM
         if (['EASY', 'MEDIUM'].includes(lobby.code)) {
-            const top250Games: { count: number; gameId: number }[] = await this.datasource
-                .createQueryBuilder()
-                .select('COUNT(*)', 'count')
-                .addSelect('gameId')
-                .from('user_games', 'ug')
-                .groupBy('ug.gameId')
-                .orderBy('count', 'DESC')
+            const top250Games = await this.db
+                .selectFrom('games')
+                .select('id')
+                .where('player_count', '>', 0)
+                .orderBy('player_count', 'desc')
+                .orderBy('id', 'desc')
                 .limit(250)
-                .getRawMany()
+                .execute()
 
             if (top250Games.length > 0) {
-                gameQueryBuilder.andWhere('game.id IN (:top250Games)', {
-                    top250Games: top250Games.map((game) => game.gameId),
-                })
+                gameQuery = gameQuery.where(
+                    'games.id',
+                    'in',
+                    top250Games.map((game) => game.id),
+                )
             }
         }
 
-        const gameResult = await this.getGameOrMusic(gameQueryBuilder, lobby, contributeMissingData)
+        const gameResult = await this.pickIdByDifficulty(gameQuery, lobby, contributeMissingData)
         contributeMissingData = gameResult.contributeMissingData
-        const game = gameResult.entity
-        if (game === null) {
+        const selectedGameId = gameResult.id
+        if (selectedGameId === null) {
             return this.loadMusic(lobby, position, attempt + 1)
         }
 
-        const qb = this.gameToMusicRepository
-            .createQueryBuilder('gameToMusic')
-            .leftJoinAndSelect('gameToMusic.music', 'music')
-            .leftJoinAndSelect('gameToMusic.game', 'game')
-            .andWhere('gameToMusic.game = :game')
-            .andWhere('gameToMusic.deleted = 0')
-            .andWhere('music.duration >= :guessTime')
-            .setParameter('game', game.id)
-            .setParameter('guessTime', lobby.guessTime)
-            .orderBy('RAND()')
+        let gtmQuery = this.db
+            .selectFrom('game_to_musics as gtm')
+            .innerJoin('musics as m', 'm.id', 'gtm.music_id')
+            .select('gtm.id')
+            .where('gtm.game_id', '=', selectedGameId)
+            .where('gtm.deleted', '=', false)
+            .where('m.duration', '>=', lobby.guessTime)
+            .orderBy(sql`random()`)
 
         const last100PickedIds = await this.lobbyStateRepository.getRecentMusicIds(lobby.code)
         if (last100PickedIds.length > 0) {
-            qb.andWhere('gameToMusic.id NOT IN (:last100PickedMusics)', {
-                last100PickedMusics: last100PickedIds,
-            })
+            gtmQuery = gtmQuery.where('gtm.id', 'not in', last100PickedIds)
         }
 
-        const gtmResult = await this.getGameOrMusic(qb, lobby, contributeMissingData)
+        const gtmResult = await this.pickIdByDifficulty(gtmQuery, lobby, contributeMissingData)
         contributeMissingData = gtmResult.contributeMissingData
-        const gameToMusicId = gtmResult.entity
+        const gameToMusicId = gtmResult.id
         const gameToMusic =
             gameToMusicId === null
                 ? null
-                : await this.gameToMusicRepository.findOne({
-                      relations: {
-                          music: { file: true },
-                          game: {
-                              platforms: true,
-                              cover: {
-                                  colorPalette: true,
-                              },
-                          },
-                          derivedGameToMusics: { game: true },
-                          originalGameToMusic: {
-                              game: true,
-                              derivedGameToMusics: { game: true },
-                          },
-                      },
-                      where: { id: gameToMusicId.id },
-                  })
+                : await this.gameToMusicsRepository.findByIdHydrated(gameToMusicId)
 
         if (gameToMusic === null) {
             return this.loadMusic(lobby, position, attempt + 1)
@@ -167,10 +142,6 @@ export class LobbyMusicLoaderService {
             throw new InternalServerErrorException()
         }
 
-        /**
-         * If user manages to set lobby.playedMusics > lobby.musicNumber, set it back to musicNumber value
-         * TODO don't be lazy and actually throw an error here src/lobbies/dto/lobby-create.dto.ts:35
-         */
         const playedMusics =
             lobby.playedMusics > lobby.musicNumber ? lobby.musicNumber : lobby.playedMusics
 
@@ -184,21 +155,11 @@ export class LobbyMusicLoaderService {
             ]
         })
 
-        // if the lobby allows random games, fill the rest of userIdsRandom with 'random'
-        // todo The following commented line will be helpful once someone devs an "unplayed" slider
-        // let playedGames: Game[] = [] // exclude theses played games from search if the game must be unplayed
         if (playedMusics < lobby.musicNumber) {
             userIdsRandom = [
                 ...userIdsRandom,
                 ...Array<'random'>(lobby.musicNumber - playedMusics).fill('random'),
             ]
-            // playedGames = await this.gameRepository
-            //     .createQueryBuilder('game')
-            //     .select('game.id')
-            //     .innerJoin('game.users', 'user')
-            //     .andWhere('game.enabled = 1')
-            //     .andWhere('user.id IN (:userIds)', { userIds: userIds })
-            //     .getMany()
         }
         if (userIdsRandom.length < lobby.musicNumber) {
             userIdsRandom = [
@@ -240,230 +201,219 @@ export class LobbyMusicLoaderService {
                     ? Math.random() > gameToMusicAccuracyRatio
                     : false
                 const i = userIdsRandom.indexOf(userId)
-                const gameQueryBuilder = this.gameRepository
-                    .createQueryBuilder('game')
-                    .select('game.id')
-                    .innerJoin('game.musics', 'gameToMusic')
-                    .innerJoin('gameToMusic.music', 'music')
-                    .andWhere('game.enabled = 1')
-                    .andWhere('gameToMusic.deleted = 0')
-                    .andWhere('music.duration >= :guessTime')
-                    .setParameter('guessTime', lobby.guessTime)
-                    .groupBy('game.id')
-                    .orderBy('RAND()')
 
-                if (userId === 'unplayed') {
-                    // todo uncomment this once we implement "unplayed" slider
-                    // gameQueryBuilder.andWhere(`game.id not in (:gamesPlayedIds)`, {
-                    //     gamesPlayedIds: playedGames.map((g) => g.id),
-                    // })
-                } else if (userId !== 'random') {
-                    gameQueryBuilder
-                        .innerJoin('game.users', 'user')
-                        .andWhere('user.id in (:userIds)', { userIds: userId })
+                let gameQuery = this.db
+                    .selectFrom('games')
+                    .innerJoin('game_to_musics as gtm', 'gtm.game_id', 'games.id')
+                    .innerJoin('musics as m', 'm.id', 'gtm.music_id')
+                    .select('games.id')
+                    .where('games.enabled', '=', true)
+                    .where('gtm.deleted', '=', false)
+                    .where('m.duration', '>=', lobby.guessTime)
+                    .groupBy('games.id')
+                    .orderBy(sql`random()`)
+
+                if (Array.isArray(userId) && userId.length > 0) {
+                    const targetUserIds = userId
+                    gameQuery = gameQuery
+                        .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
+                        .where('ug.user_id', 'in', targetUserIds)
                 }
 
                 if (!lobby.allowDuplicates && alreadyFetchedGameIds.length > 0) {
-                    gameQueryBuilder.andWhere('game.id not in (:ids)', {
-                        ids: alreadyFetchedGameIds,
-                    })
+                    gameQuery = gameQuery.where('games.id', 'not in', alreadyFetchedGameIds)
                 }
                 if (excludedGameIds.length > 0) {
-                    gameQueryBuilder.andWhere('game.id not in (:excludedGameIds)', {
-                        excludedGameIds: excludedGameIds,
-                    })
+                    gameQuery = gameQuery.where('games.id', 'not in', excludedGameIds)
                 }
 
                 if (lobby.premium) {
-                    gameQueryBuilder
-                        .leftJoin('game.collections', 'collection')
-                        .leftJoin('game.genres', 'genre')
-                        .leftJoin('game.themes', 'theme')
-
                     if (lobby.filterByYear) {
-                        gameQueryBuilder.andWhere(
-                            'YEAR(game.firstReleaseDate) BETWEEN :minYear AND :maxYear',
-                            { minYear: lobby.filterMinYear, maxYear: lobby.filterMaxYear },
+                        gameQuery = gameQuery.where(
+                            sql<boolean>`EXTRACT(YEAR FROM games.first_release_date)::integer BETWEEN ${lobby.filterMinYear} AND ${lobby.filterMaxYear}`,
                         )
                     }
 
-                    const includeCollectionFilter = lobby.collectionFilters.filter(
-                        (collectionFilter) => collectionFilter.type === 'inclusion',
-                    )
-                    if (includeCollectionFilter.length > 0) {
-                        gameQueryBuilder.andWhere('collection.id in (:includedCollectionIds)', {
-                            includedCollectionIds: includeCollectionFilter.map(
-                                (collectionFilter) => collectionFilter.collection.id,
+                    const includeCollectionIds = lobby.collectionFilters
+                        .filter((filter) => filter.type === 'inclusion')
+                        .map((filter) => filter.collection.id)
+                    if (includeCollectionIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.exists(
+                                eb
+                                    .selectFrom('games_collections as gc_inc')
+                                    .select('gc_inc.collection_id')
+                                    .whereRef('gc_inc.game_id', '=', 'games.id')
+                                    .where('gc_inc.collection_id', 'in', includeCollectionIds),
                             ),
-                        })
+                        )
                     }
-                    const includeGenreFilter = lobby.genreFilters.filter(
-                        (genreFilter) => genreFilter.type === 'inclusion',
-                    )
-                    if (includeGenreFilter.length > 0) {
-                        gameQueryBuilder.andWhere('genre.id in (:includedGenreIds)', {
-                            includedGenreIds: includeGenreFilter.map(
-                                (genreFilter) => genreFilter.genre.id,
+
+                    const includeGenreIds = lobby.genreFilters
+                        .filter((filter) => filter.type === 'inclusion')
+                        .map((filter) => filter.genre.id)
+                    if (includeGenreIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.exists(
+                                eb
+                                    .selectFrom('games_genres as gg_inc')
+                                    .select('gg_inc.genre_id')
+                                    .whereRef('gg_inc.game_id', '=', 'games.id')
+                                    .where('gg_inc.genre_id', 'in', includeGenreIds),
                             ),
-                        })
+                        )
                     }
-                    const includeThemeFilter = lobby.themeFilters.filter(
-                        (themeFilter) => themeFilter.type === 'inclusion',
-                    )
-                    if (includeThemeFilter.length > 0) {
-                        gameQueryBuilder.andWhere('theme.id in (:includedThemeIds)', {
-                            includedThemeIds: includeThemeFilter.map(
-                                (themeFilter) => themeFilter.theme.id,
+
+                    const includeThemeIds = lobby.themeFilters
+                        .filter((filter) => filter.type === 'inclusion')
+                        .map((filter) => filter.theme.id)
+                    if (includeThemeIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.exists(
+                                eb
+                                    .selectFrom('games_themes as gt_inc')
+                                    .select('gt_inc.theme_id')
+                                    .whereRef('gt_inc.game_id', '=', 'games.id')
+                                    .where('gt_inc.theme_id', 'in', includeThemeIds),
                             ),
-                        })
+                        )
                     }
 
-                    // Exclude filter
-                    const excludeCollectionFilter = lobby.collectionFilters.filter(
-                        (collectionFilter) => collectionFilter.type === 'exclusion',
-                    )
-                    if (excludeCollectionFilter.length > 0 || excludedCollectionIds.length > 0) {
-                        gameQueryBuilder.andWhere((qb) => {
-                            const subQuery = qb
-                                .subQuery()
-                                .select('1')
-                                .from('games_collections', 'gc_exclude')
-                                .where('gc_exclude.gameId = game.id')
-                                .andWhere('gc_exclude.collectionId in (:excludedCollectionIds)', {
-                                    excludedCollectionIds: [
-                                        ...excludeCollectionFilter.map(
-                                            (collectionFilter) => collectionFilter.collection.id,
-                                        ),
-                                        ...excludedCollectionIds,
-                                    ],
-                                })
-                                .getQuery()
-
-                            return `NOT EXISTS (${subQuery})`
-                        })
+                    const excludeCollectionIds = [
+                        ...lobby.collectionFilters
+                            .filter((filter) => filter.type === 'exclusion')
+                            .map((filter) => filter.collection.id),
+                        ...excludedCollectionIds,
+                    ]
+                    if (excludeCollectionIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.not(
+                                eb.exists(
+                                    eb
+                                        .selectFrom('games_collections as gc_exc')
+                                        .select('gc_exc.collection_id')
+                                        .whereRef('gc_exc.game_id', '=', 'games.id')
+                                        .where('gc_exc.collection_id', 'in', excludeCollectionIds),
+                                ),
+                            ),
+                        )
                     }
-                    const excludeGenreFilter = lobby.genreFilters.filter(
-                        (genreFilter) => genreFilter.type === 'exclusion',
-                    )
-                    if (excludeGenreFilter.length > 0 || excludedGenreIds.length > 0) {
-                        gameQueryBuilder.andWhere((qb) => {
-                            const subQuery = qb
-                                .subQuery()
-                                .select('1')
-                                .from('games_genres', 'gg_exclude')
-                                .where('gg_exclude.gameId = game.id')
-                                .andWhere('gg_exclude.genreId in (:excludedGenreIds)', {
-                                    excludedGenreIds: [
-                                        ...excludeGenreFilter.map(
-                                            (genreFilter) => genreFilter.genre.id,
-                                        ),
-                                        ...excludedGenreIds,
-                                    ],
-                                })
-                                .getQuery()
 
-                            return `NOT EXISTS (${subQuery})`
-                        })
+                    const excludeGenreIds = [
+                        ...lobby.genreFilters
+                            .filter((filter) => filter.type === 'exclusion')
+                            .map((filter) => filter.genre.id),
+                        ...excludedGenreIds,
+                    ]
+                    if (excludeGenreIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.not(
+                                eb.exists(
+                                    eb
+                                        .selectFrom('games_genres as gg_exc')
+                                        .select('gg_exc.genre_id')
+                                        .whereRef('gg_exc.game_id', '=', 'games.id')
+                                        .where('gg_exc.genre_id', 'in', excludeGenreIds),
+                                ),
+                            ),
+                        )
                     }
-                    const excludeThemeFilter = lobby.themeFilters.filter(
-                        (themeFilter) => themeFilter.type === 'exclusion',
-                    )
-                    if (excludeThemeFilter.length > 0 || excludedThemeIds.length > 0) {
-                        gameQueryBuilder.andWhere((qb) => {
-                            const subQuery = qb
-                                .subQuery()
-                                .select('1')
-                                .from('games_themes', 'gt_exclude')
-                                .where('gt_exclude.gameId = game.id')
-                                .andWhere('gt_exclude.themeId in (:excludedThemeIds)', {
-                                    excludedThemeIds: [
-                                        ...excludeThemeFilter.map(
-                                            (themeFilter) => themeFilter.theme.id,
-                                        ),
-                                        ...excludedThemeIds,
-                                    ],
-                                })
-                                .getQuery()
 
-                            return `NOT EXISTS (${subQuery})`
-                        })
+                    const excludeThemeIds = [
+                        ...lobby.themeFilters
+                            .filter((filter) => filter.type === 'exclusion')
+                            .map((filter) => filter.theme.id),
+                        ...excludedThemeIds,
+                    ]
+                    if (excludeThemeIds.length > 0) {
+                        gameQuery = gameQuery.where((eb) =>
+                            eb.not(
+                                eb.exists(
+                                    eb
+                                        .selectFrom('games_themes as gt_exc')
+                                        .select('gt_exc.theme_id')
+                                        .whereRef('gt_exc.game_id', '=', 'games.id')
+                                        .where('gt_exc.theme_id', 'in', excludeThemeIds),
+                                ),
+                            ),
+                        )
                     }
                 }
 
-                const gameResult = await this.getGameOrMusic(
-                    gameQueryBuilder,
+                const gameResult = await this.pickIdByDifficulty(
+                    gameQuery,
                     lobby,
                     contributeMissingData,
                 )
                 contributeMissingData = gameResult.contributeMissingData
-                const gameId = gameResult.entity
-                const game =
-                    gameId === null
-                        ? null
-                        : await this.gameRepository.findOne({
-                              relations: { collections: true, genres: true, themes: true },
-                              where: { id: gameId.id },
-                          })
+                const selectedGameId = gameResult.id
 
-                if (game !== null) {
-                    const qb = this.gameToMusicRepository
-                        .createQueryBuilder('gameToMusic')
-                        .select('gameToMusic.id')
-                        .leftJoinAndSelect('gameToMusic.music', 'music')
-                        .andWhere('gameToMusic.game = :game')
-                        .andWhere('music.duration >= :guessTime')
-                        .andWhere('gameToMusic.deleted = 0')
-                        .setParameter('game', game.id)
-                        .setParameter('guessTime', lobby.guessTime)
-                        .orderBy('RAND()')
+                if (selectedGameId !== null) {
+                    let gtmQuery = this.db
+                        .selectFrom('game_to_musics as gtm')
+                        .innerJoin('musics as m', 'm.id', 'gtm.music_id')
+                        .select('gtm.id')
+                        .where('gtm.game_id', '=', selectedGameId)
+                        .where('m.duration', '>=', lobby.guessTime)
+                        .where('gtm.deleted', '=', false)
+                        .orderBy(sql`random()`)
 
                     if (lobbyMusics.length > 0) {
-                        qb.andWhere('gameToMusic.id NOT IN (:musicIds)', {
-                            musicIds: lobbyMusics.map((lobbyMusic) => lobbyMusic.gameToMusicId),
-                        })
+                        gtmQuery = gtmQuery.where(
+                            'gtm.id',
+                            'not in',
+                            lobbyMusics.map((lobbyMusic) => lobbyMusic.gameToMusicId),
+                        )
                     }
 
-                    const gtmResult = await this.getGameOrMusic(qb, lobby, contributeMissingData)
+                    const gtmResult = await this.pickIdByDifficulty(
+                        gtmQuery,
+                        lobby,
+                        contributeMissingData,
+                    )
                     contributeMissingData = gtmResult.contributeMissingData
-                    const gameToMusicId = gtmResult.entity
+                    const gameToMusicId = gtmResult.id
                     const gameToMusic =
                         gameToMusicId === null
                             ? null
-                            : await this.gameToMusicRepository.findOne({
-                                  relations: {
-                                      music: { file: true },
-                                      game: {
-                                          platforms: true,
-                                          cover: {
-                                              colorPalette: true,
-                                          },
-                                      },
-                                      derivedGameToMusics: { game: true },
-                                      originalGameToMusic: {
-                                          game: true,
-                                          derivedGameToMusics: { game: true },
-                                      },
-                                  },
-                                  where: { id: gameToMusicId.id },
-                              })
+                            : await this.gameToMusicsRepository.findByIdHydrated(gameToMusicId)
 
                     if (!gameToMusic) {
-                        excludedGameIds = [...excludedGameIds, game.id]
+                        excludedGameIds = [...excludedGameIds, selectedGameId]
                         continue
                     }
 
-                    // store already fetched games to prevent duplicates
-                    alreadyFetchedGameIds = [...alreadyFetchedGameIds, game.id]
+                    alreadyFetchedGameIds = [...alreadyFetchedGameIds, selectedGameId]
 
                     if (lobby.premium) {
+                        const [gameCollections, gameGenres, gameThemes] = await Promise.all([
+                            this.db
+                                .selectFrom('games_collections as gc')
+                                .innerJoin('collections as c', 'c.id', 'gc.collection_id')
+                                .select(['c.id', 'c.name'])
+                                .where('gc.game_id', '=', selectedGameId)
+                                .execute(),
+                            this.db
+                                .selectFrom('games_genres as gg')
+                                .innerJoin('genres as g', 'g.id', 'gg.genre_id')
+                                .select(['g.id', 'g.name'])
+                                .where('gg.game_id', '=', selectedGameId)
+                                .execute(),
+                            this.db
+                                .selectFrom('games_themes as gt')
+                                .innerJoin('themes as t', 't.id', 'gt.theme_id')
+                                .select(['t.id', 't.name'])
+                                .where('gt.game_id', '=', selectedGameId)
+                                .execute(),
+                        ])
+
                         alreadyFetchedCollectionIds = [
                             ...alreadyFetchedCollectionIds,
-                            ...game.collections.map((collection) => collection.id),
+                            ...gameCollections.map((collection) => collection.id),
                         ]
-                        // Check if game collections have to be banned since it reached the filter limitation
                         if (lobby.limitAllCollectionsTo > 0) {
                             const collectionsReachedLimit = this.collectionsReachedLimit(
-                                game.collections,
+                                gameCollections,
                                 alreadyFetchedCollectionIds,
                                 lobby,
                             )
@@ -476,7 +426,7 @@ export class LobbyMusicLoaderService {
                         }
                         const collectionsReachedFineTunedLimit =
                             this.collectionsReachedFineTunedLimit(
-                                game.collections,
+                                gameCollections,
                                 lobby.collectionFilters,
                                 alreadyFetchedCollectionIds,
                             )
@@ -489,11 +439,10 @@ export class LobbyMusicLoaderService {
 
                         alreadyFetchedGenreIds = [
                             ...alreadyFetchedGenreIds,
-                            ...game.genres.map((genre) => genre.id),
+                            ...gameGenres.map((genre) => genre.id),
                         ]
-                        // Check if game genres have to be banned since it reached the filter limitation
                         const genresReachedLimit = this.genresReachedLimit(
-                            game.genres,
+                            gameGenres,
                             lobby.genreFilters,
                             alreadyFetchedGenreIds,
                         )
@@ -503,11 +452,10 @@ export class LobbyMusicLoaderService {
 
                         alreadyFetchedThemeIds = [
                             ...alreadyFetchedThemeIds,
-                            ...game.themes.map((theme) => theme.id),
+                            ...gameThemes.map((theme) => theme.id),
                         ]
-                        // Check if game themes have to be banned since it reached the filter limitation
                         const themesReachedLimit = this.themesReachedLimit(
-                            game.themes,
+                            gameThemes,
                             lobby.themeFilters,
                             alreadyFetchedThemeIds,
                         )
@@ -527,21 +475,13 @@ export class LobbyMusicLoaderService {
                     })
                     lobbyMusics.push(redisMusic)
                     userIdsRandom.splice(i, 1, undefined)
-                    await this.gameToMusicRepository.increment(
-                        { id: gameToMusic.id },
-                        'playNumber',
-                        1,
-                    )
+                    await this.gameToMusicsRepository.incrementPlayNumber(gameToMusic.id)
                     loadedMusic += 1
                     this.lobbyGateway.sendLobbyLoadProgress(
                         lobby.code,
                         Math.round((loadedMusic / lobby.musicNumber) * 100),
                     )
                 } else {
-                    /**
-                     * if we can't find a game with all users in lobby,
-                     * retry with a random game if lobby allows it
-                     */
                     if (Array.isArray(userId) && userId.length === userIds.length) {
                         userIdsRandom.splice(
                             i,
@@ -550,12 +490,10 @@ export class LobbyMusicLoaderService {
                         )
                         continue
                     }
-                    // If we can't find a random game, stop trying
                     if (userId === 'random') {
                         userIdsRandom.splice(i, 1, undefined)
                         continue
                     }
-                    // If we can't find a game for this player, add a random player in the query
                     userIdsRandom = userIdsRandom.map((v) => {
                         if (Array.isArray(v) && v === userId) {
                             const userIdsFiltered = userIds.filter((uid) => !v.includes(uid))
@@ -607,6 +545,7 @@ export class LobbyMusicLoaderService {
             params
 
         const music = gameToMusic.music
+        const game = gameToMusic.game!
         const lobbyMusicDuration = lobby.playMusicOnAnswerReveal
             ? lobby.guessTime + 10
             : lobby.guessTime
@@ -617,7 +556,7 @@ export class LobbyMusicLoaderService {
         const startAt = lobbyMusicDuration > music.duration ? 0 : endAt - lobbyMusicDuration
 
         const expectedGames = this.getExpectedAnswers(gameToMusic)
-        const expectedGameIds = [...new Set(expectedGames.map((game) => game.id))]
+        const expectedGameIds = [...new Set(expectedGames.map((expectedGame) => expectedGame.id))]
         const { acceptedAnswers, acceptedCollectionAnswers } =
             await this.getAcceptedAnswerStrings(expectedGameIds)
 
@@ -626,14 +565,14 @@ export class LobbyMusicLoaderService {
             userIds,
             previousGameIds ?? [],
         )
-        const video = await this.getVideo(gameToMusic)
+        const video = this.getVideo(game.videos)
         let startVideoAt = 0
         if (video) {
             startVideoAt = Math.floor(
                 Math.random() * (Duration.fromISO(video.duration).as('seconds') - 10 + 1),
             )
         }
-        const screenshots = await this.getScreenshots(gameToMusic)
+        const screenshots = this.getScreenshots(game.screenshots)
 
         const allDifficultiesSelected = [
             LobbyDifficulties.Easy,
@@ -646,8 +585,8 @@ export class LobbyMusicLoaderService {
             position,
             lobbyCode: lobby.code,
             gameToMusicId: gameToMusic.id,
-            gameId: gameToMusic.game.id,
-            musicFilePath: gameToMusic.music.file.path,
+            gameId: game.id,
+            musicFilePath: music.file!.path,
             startAt,
             endAt,
             loaded: false,
@@ -667,26 +606,25 @@ export class LobbyMusicLoaderService {
                     title: gameToMusic.title,
                     artist: gameToMusic.artist,
                     music: {
-                        title: gameToMusic.music.title,
-                        artist: gameToMusic.music.artist,
+                        title: music.title,
+                        artist: music.artist ?? '',
                     },
                     game: {
-                        name: gameToMusic.game.name,
-                        slug: gameToMusic.game.slug,
-                        cover: gameToMusic.game.cover
+                        name: game.name,
+                        slug: game.slug,
+                        cover: game.cover
                             ? {
-                                  imageId: gameToMusic.game.cover.imageId,
-                                  colorPalette: gameToMusic.game.cover.colorPalette
+                                  imageId: game.cover.imageId,
+                                  colorPalette: game.cover.colorPalette
                                       ? {
                                             backgroundColorHex:
-                                                gameToMusic.game.cover.colorPalette
-                                                    .backgroundColorHex,
-                                            colorHex: gameToMusic.game.cover.colorPalette.colorHex,
+                                                game.cover.colorPalette.backgroundColorHex ?? '',
+                                            colorHex: game.cover.colorPalette.colorHex ?? '',
                                         }
                                       : null,
                               }
                             : null,
-                        platforms: (gameToMusic.game.platforms ?? []).map((platform) => ({
+                        platforms: (game.platforms ?? []).map((platform) => ({
                             abbreviation: platform.abbreviation,
                             name: platform.name,
                         })),
@@ -704,30 +642,39 @@ export class LobbyMusicLoaderService {
             return { acceptedAnswers: [], acceptedCollectionAnswers: [] }
         }
 
-        const games = await this.gameRepository.find({
-            relations: {
-                alternativeNames: true,
-                collections: true,
-            },
-            where: {
-                id: In(expectedGameIds),
-                enabled: true,
-            },
-        })
+        const enabledGames = await this.db
+            .selectFrom('games')
+            .select(['id', 'name'])
+            .where('id', 'in', expectedGameIds)
+            .where('enabled', '=', true)
+            .execute()
 
-        const answerSet = new Set<string>()
-        const collectionSet = new Set<string>()
-        for (const game of games) {
-            answerSet.add(game.name)
-            for (const alt of game.alternativeNames ?? []) {
-                if (alt.enabled) {
-                    answerSet.add(alt.name)
-                }
-            }
-            for (const collection of game.collections ?? []) {
-                collectionSet.add(collection.name)
-            }
+        if (enabledGames.length === 0) {
+            return { acceptedAnswers: [], acceptedCollectionAnswers: [] }
         }
+
+        const enabledGameIds = enabledGames.map((game) => game.id)
+        const [altRows, collectionRows] = await Promise.all([
+            this.db
+                .selectFrom('game_alternative_names')
+                .select('name')
+                .where('game_id', 'in', enabledGameIds)
+                .where('enabled', '=', true)
+                .execute(),
+            this.db
+                .selectFrom('games_collections as gc')
+                .innerJoin('collections as c', 'c.id', 'gc.collection_id')
+                .select('c.name')
+                .where('gc.game_id', 'in', enabledGameIds)
+                .execute(),
+        ])
+
+        const answerSet = new Set<string>(enabledGames.map((game) => game.name))
+        for (const alt of altRows) {
+            answerSet.add(alt.name)
+        }
+
+        const collectionSet = new Set<string>(collectionRows.map((row) => row.name))
 
         return {
             acceptedAnswers: [...answerSet],
@@ -736,7 +683,7 @@ export class LobbyMusicLoaderService {
     }
 
     private collectionsReachedLimit(
-        collections: Collection[],
+        collections: NamedTaxonomyRef[],
         alreadyFetchedCollectionIds: number[],
         lobby: RedisLobby,
     ): number[] {
@@ -753,7 +700,7 @@ export class LobbyMusicLoaderService {
     }
 
     private collectionsReachedFineTunedLimit(
-        collections: Collection[],
+        collections: NamedTaxonomyRef[],
         collectionFilters: RedisLobbyCollectionFilter[],
         alreadyFetchedCollectionIds: number[],
     ): number[] {
@@ -781,7 +728,7 @@ export class LobbyMusicLoaderService {
     }
 
     private genresReachedLimit(
-        genres: Genre[],
+        genres: NamedTaxonomyRef[],
         genreFilters: RedisLobbyGenreFilter[],
         alreadyFetchedGenreIds: number[],
     ): number[] {
@@ -803,7 +750,7 @@ export class LobbyMusicLoaderService {
     }
 
     private themesReachedLimit(
-        themes: Theme[],
+        themes: NamedTaxonomyRef[],
         themeFilters: RedisLobbyThemeFilter[],
         alreadyFetchedThemeIds: number[],
     ): number[] {
@@ -824,10 +771,16 @@ export class LobbyMusicLoaderService {
         return themeReachedLimit
     }
 
-    private getExpectedAnswers(gameToMusic: GameToMusic): Game[] {
-        let expectedAnswers: Game[] = []
+    private getExpectedAnswers(gameToMusic: GameToMusic): GameSummary[] {
+        let expectedAnswers: GameSummary[] = []
         if (gameToMusic.type === GameToMusicType.Original) {
-            expectedAnswers = [gameToMusic.game]
+            expectedAnswers = [
+                {
+                    id: gameToMusic.game!.id,
+                    name: gameToMusic.game!.name,
+                    slug: gameToMusic.game!.slug,
+                },
+            ]
             if (gameToMusic.derivedGameToMusics) {
                 expectedAnswers = [
                     ...expectedAnswers,
@@ -855,28 +808,35 @@ export class LobbyMusicLoaderService {
         return expectedAnswers
     }
 
-    private async getGameOrMusic<T extends Game | GameToMusic>(
-        baseQueryBuilder: SelectQueryBuilder<T>,
+    private async pickIdByDifficulty(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        baseQuery: SelectQueryBuilder<any, any, { id: number }>,
         lobby: RedisLobby,
         initialContributeMissingData: boolean,
-    ): Promise<{ entity: Pick<T, 'id'> | null; contributeMissingData: boolean }> {
-        let gameOrGameMusic: T | null
+    ): Promise<{ id: number | null; contributeMissingData: boolean }> {
+        let picked: { id: number } | undefined
         let contributeMissingData = initialContributeMissingData
 
-        const qbGuessAccuracyIsNull = baseQueryBuilder.clone()
-        qbGuessAccuracyIsNull.andWhere('gameToMusic.guessAccuracy IS NULL')
+        const qbGuessAccuracyIsNull = baseQuery.where('gtm.guess_accuracy', 'is', null)
 
-        const qbGuessAccuracyReflectsLobbyDifficulty = baseQueryBuilder.clone()
-        qbGuessAccuracyReflectsLobbyDifficulty.andWhere(
-            new Brackets((difficultyQb) => {
-                if (lobby.difficulty.includes(LobbyDifficulties.Easy))
-                    difficultyQb.orWhere('gameToMusic.guessAccuracy > 0.66')
-                if (lobby.difficulty.includes(LobbyDifficulties.Medium))
-                    difficultyQb.orWhere('gameToMusic.guessAccuracy BETWEEN 0.33 AND 0.66')
-                if (lobby.difficulty.includes(LobbyDifficulties.Hard))
-                    difficultyQb.orWhere('gameToMusic.guessAccuracy < 0.33')
-            }),
-        )
+        const qbGuessAccuracyReflectsLobbyDifficulty = baseQuery.where((eb) => {
+            const branches = []
+            if (lobby.difficulty.includes(LobbyDifficulties.Easy)) {
+                branches.push(eb('gtm.guess_accuracy', '>', 0.66))
+            }
+            if (lobby.difficulty.includes(LobbyDifficulties.Medium)) {
+                branches.push(
+                    eb.and([
+                        eb('gtm.guess_accuracy', '>=', 0.33),
+                        eb('gtm.guess_accuracy', '<=', 0.66),
+                    ]),
+                )
+            }
+            if (lobby.difficulty.includes(LobbyDifficulties.Hard)) {
+                branches.push(eb('gtm.guess_accuracy', '<', 0.33))
+            }
+            return branches.length > 0 ? eb.or(branches) : eb.val(false)
+        })
 
         const allDifficultiesSelected = [
             LobbyDifficulties.Easy,
@@ -886,29 +846,29 @@ export class LobbyMusicLoaderService {
 
         if (contributeMissingData) {
             if (allDifficultiesSelected) {
-                gameOrGameMusic = await baseQueryBuilder.getOne()
+                picked = await baseQuery.limit(1).executeTakeFirst()
             } else {
-                gameOrGameMusic = await qbGuessAccuracyReflectsLobbyDifficulty.getOne()
-                if (!gameOrGameMusic) {
-                    gameOrGameMusic = await baseQueryBuilder.getOne()
+                picked = await qbGuessAccuracyReflectsLobbyDifficulty.limit(1).executeTakeFirst()
+                if (!picked) {
+                    picked = await baseQuery.limit(1).executeTakeFirst()
                 }
             }
         } else {
             if (allDifficultiesSelected) {
-                gameOrGameMusic = await baseQueryBuilder.getOne()
+                picked = await baseQuery.limit(1).executeTakeFirst()
             } else {
-                gameOrGameMusic = await qbGuessAccuracyReflectsLobbyDifficulty.getOne()
-                if (lobby.allowContributeToMissingData && !gameOrGameMusic) {
+                picked = await qbGuessAccuracyReflectsLobbyDifficulty.limit(1).executeTakeFirst()
+                if (lobby.allowContributeToMissingData && !picked) {
                     contributeMissingData = true
-                    gameOrGameMusic = await qbGuessAccuracyIsNull.getOne()
-                    if (!gameOrGameMusic) {
-                        gameOrGameMusic = await baseQueryBuilder.getOne()
+                    picked = await qbGuessAccuracyIsNull.limit(1).executeTakeFirst()
+                    if (!picked) {
+                        picked = await baseQuery.limit(1).executeTakeFirst()
                     }
                 }
             }
         }
 
-        return { entity: gameOrGameMusic, contributeMissingData }
+        return { id: picked?.id ?? null, contributeMissingData }
     }
 
     private async getHintModeGames(
@@ -916,8 +876,11 @@ export class LobbyMusicLoaderService {
         userIds?: number[],
         previousGameIds: number[] = [],
     ): Promise<string[]> {
-        let hintModeGames: Game[] = [gameToMusic.game]
-        let excludedGamesIds = [gameToMusic.game.id, ...previousGameIds]
+        const currentGame = gameToMusic.game!
+        let hintModeGames: Array<{ id: number; name: string }> = [
+            { id: currentGame.id, name: currentGame.name },
+        ]
+        let excludedGamesIds = [currentGame.id, ...previousGameIds]
         if (gameToMusic.type === GameToMusicType.Original) {
             if (gameToMusic.derivedGameToMusics) {
                 excludedGamesIds = [
@@ -940,116 +903,120 @@ export class LobbyMusicLoaderService {
                 }
             }
         }
+
         if (userIds !== undefined && userIds.length > 0) {
-            const similarPlayedGamesWithMusics = await this.gameRepository
-                .createQueryBuilder('game')
-                .select(['game.id', 'game.name'])
-                .innerJoin('game.musics', 'gameToMusic')
-                .innerJoin('game.users', 'user')
-                .innerJoin('game.isSimilarTo', 'similarGame')
-                .andWhere('similarGame.id = :id', { id: gameToMusic.game.id })
-                .andWhere('game.enabled = 1')
-                .andWhere('user.id in (:userIds)', { userIds })
-                .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-                .groupBy('game.id')
+            const similarPlayedGamesWithMusics = await this.db
+                .selectFrom('games')
+                .innerJoin('game_to_musics as gtm', 'gtm.game_id', 'games.id')
+                .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
+                .innerJoin('games_similar_games as gsg', 'gsg.similar_game_id', 'games.id')
+                .select(['games.id', 'games.name'])
+                .where('gsg.game_id', '=', currentGame.id)
+                .where('games.enabled', '=', true)
+                .where('ug.user_id', 'in', userIds)
+                .where('games.id', 'not in', excludedGamesIds)
+                .groupBy('games.id')
+                .orderBy(sql`random()`)
                 .limit(3)
-                .orderBy('RAND()')
-                .getMany()
+                .execute()
             hintModeGames = [...hintModeGames, ...similarPlayedGamesWithMusics]
             if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
             excludedGamesIds = [...excludedGamesIds, ...hintModeGames.map((game) => game.id)]
 
-            const playedGamesWithMusics = await this.gameRepository
-                .createQueryBuilder('game')
-                .select(['game.id', 'game.name'])
-                .innerJoin('game.musics', 'gameToMusic')
-                .innerJoin('game.users', 'user')
-                .andWhere('game.enabled = 1')
-                .andWhere('user.id in (:userIds)', { userIds })
-                .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-                .groupBy('game.id')
+            const playedGamesWithMusics = await this.db
+                .selectFrom('games')
+                .innerJoin('game_to_musics as gtm', 'gtm.game_id', 'games.id')
+                .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
+                .select(['games.id', 'games.name'])
+                .where('games.enabled', '=', true)
+                .where('ug.user_id', 'in', userIds)
+                .where('games.id', 'not in', excludedGamesIds)
+                .groupBy('games.id')
+                .orderBy(sql`random()`)
                 .limit(4 - hintModeGames.length)
-                .orderBy('RAND()')
-                .getMany()
+                .execute()
             hintModeGames = [...hintModeGames, ...playedGamesWithMusics]
             if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
             excludedGamesIds = [...excludedGamesIds, ...hintModeGames.map((game) => game.id)]
 
-            const similarPlayedGames = await this.gameRepository
-                .createQueryBuilder('game')
-                .select(['game.id', 'game.name'])
-                .innerJoin('game.users', 'user')
-                .innerJoin('game.isSimilarTo', 'similarGame')
-                .andWhere('similarGame.id = :id', { id: gameToMusic.game.id })
-                .andWhere('game.enabled = 1')
-                .andWhere('user.id in (:userIds)', { userIds })
-                .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-                .groupBy('game.id')
+            const similarPlayedGames = await this.db
+                .selectFrom('games')
+                .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
+                .innerJoin('games_similar_games as gsg', 'gsg.similar_game_id', 'games.id')
+                .select(['games.id', 'games.name'])
+                .where('gsg.game_id', '=', currentGame.id)
+                .where('games.enabled', '=', true)
+                .where('ug.user_id', 'in', userIds)
+                .where('games.id', 'not in', excludedGamesIds)
+                .groupBy('games.id')
+                .orderBy(sql`random()`)
                 .limit(4 - hintModeGames.length)
-                .orderBy('RAND()')
-                .getMany()
+                .execute()
             hintModeGames = [...hintModeGames, ...similarPlayedGames]
             if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
             excludedGamesIds = [...excludedGamesIds, ...hintModeGames.map((game) => game.id)]
 
-            const playedGames = await this.gameRepository
-                .createQueryBuilder('game')
-                .select(['game.id', 'game.name'])
-                .innerJoin('game.users', 'user')
-                .andWhere('game.enabled = 1')
-                .andWhere('user.id in (:userIds)', { userIds })
-                .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-                .groupBy('game.id')
+            const playedGames = await this.db
+                .selectFrom('games')
+                .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
+                .select(['games.id', 'games.name'])
+                .where('games.enabled', '=', true)
+                .where('ug.user_id', 'in', userIds)
+                .where('games.id', 'not in', excludedGamesIds)
+                .groupBy('games.id')
+                .orderBy(sql`random()`)
                 .limit(4 - hintModeGames.length)
-                .orderBy('RAND()')
-                .getMany()
+                .execute()
             hintModeGames = [...hintModeGames, ...playedGames]
             if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
             excludedGamesIds = [...excludedGamesIds, ...hintModeGames.map((game) => game.id)]
         }
 
-        const gamesWithMusics = await this.gameRepository
-            .createQueryBuilder('game')
-            .select(['game.id', 'game.name'])
-            .innerJoin('game.musics', 'gameToMusic')
-            .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-            .groupBy('game.id')
+        const gamesWithMusics = await this.db
+            .selectFrom('games')
+            .innerJoin('game_to_musics as gtm', 'gtm.game_id', 'games.id')
+            .select(['games.id', 'games.name'])
+            .where('games.id', 'not in', excludedGamesIds)
+            .groupBy('games.id')
+            .orderBy(sql`random()`)
             .limit(4 - hintModeGames.length)
-            .orderBy('RAND()')
-            .getMany()
+            .execute()
         hintModeGames = [...hintModeGames, ...gamesWithMusics]
         if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
         excludedGamesIds = [...excludedGamesIds, ...hintModeGames.map((game) => game.id)]
 
-        const games = await this.gameRepository
-            .createQueryBuilder('game')
-            .select(['game.id', 'game.name'])
-            .andWhere('game.id not in (:ids)', { ids: excludedGamesIds })
-            .groupBy('game.id')
+        const games = await this.db
+            .selectFrom('games')
+            .select(['games.id', 'games.name'])
+            .where('games.id', 'not in', excludedGamesIds)
+            .orderBy(sql`random()`)
             .limit(4 - hintModeGames.length)
-            .orderBy('RAND()')
-            .getMany()
+            .execute()
         hintModeGames = [...hintModeGames, ...games]
         if (hintModeGames.length === 4) return hintModeGames.map((game) => game.name)
 
         throw new InternalServerErrorException()
     }
 
-    private async getVideo(gameToMusic: GameToMusic): Promise<Video | null> {
-        return this.videoRepository
-            .createQueryBuilder('video')
-            .andWhere('video.game = :game', { game: gameToMusic.game.id })
-            .orderBy('RAND()')
-            .getOne()
+    private getVideo(videos: GameVideo[]): GameVideo | null {
+        if (videos.length === 0) {
+            return null
+        }
+        return videos[Math.floor(Math.random() * videos.length)] ?? null
     }
 
-    private getScreenshots(gameToMusic: GameToMusic): Promise<Screenshot[]> {
-        return this.screenshotRepository
-            .createQueryBuilder('screenshot')
-            .andWhere('screenshot.game = :game', { game: gameToMusic.game.id })
-            .orderBy('RAND()')
-            .limit(2)
-            .getMany()
+    private getScreenshots(screenshots: GameScreenshot[]): GameScreenshot[] {
+        if (screenshots.length <= 2) {
+            return [...screenshots]
+        }
+        const copy = [...screenshots]
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1))
+            const tmp = copy[i]!
+            copy[i] = copy[j]!
+            copy[j] = tmp
+        }
+        return copy.slice(0, 2)
     }
 
     getRandomFloat(min: number, max: number, decimals: number): number {

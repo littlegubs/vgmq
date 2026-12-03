@@ -1,41 +1,36 @@
 import {
     Body,
+    ConflictException,
     Controller,
+    Delete,
+    ForbiddenException,
     Get,
+    HttpCode,
     Post,
     Req,
-    ForbiddenException,
     UseGuards,
-    HttpCode,
-    Delete,
-    ConflictException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
-import { instanceToInstance } from 'class-transformer'
-import { Request } from 'express'
+import type { Request } from 'express'
 import { DateTime } from 'luxon'
-import { Repository } from 'typeorm'
 
 import { AuthService } from '../auth/auth.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
-import { PatreonService } from '../oauth/services/patreon.service'
 import { UsersUpdatePasswordDto } from './dto/users-update-password.dto'
 import { UsersUpdateUsernameDto } from './dto/users-update-username.dto'
-import { User } from './user.entity'
+import { validatePassword } from './user-password.util'
+import type { User } from './user.types'
+import { UsersRepository } from './users.repository'
 import { UsersService } from './users.service'
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UsersController {
     constructor(
-        private configService: ConfigService,
-        @InjectRepository(User) private userRepository: Repository<User>,
-        @InjectRepository(OauthPatreon) private oauthPatreonRepository: Repository<OauthPatreon>,
-        private patreonService: PatreonService,
-        private usersService: UsersService,
-        private authService: AuthService,
+        private readonly configService: ConfigService,
+        private readonly usersRepository: UsersRepository,
+        private readonly usersService: UsersService,
+        private readonly authService: AuthService,
     ) {}
 
     @Get('current')
@@ -43,7 +38,7 @@ export class UsersController {
         createdAt: Date
         email: string
         username: string
-        patreonAccount: OauthPatreon | undefined
+        patreonAccount: Record<string, never> | undefined
         entitledTiers: string[]
     } {
         const { createdAt, email, username, patreonAccount } = request.user as User
@@ -63,10 +58,7 @@ export class UsersController {
             createdAt,
             email,
             username,
-            patreonAccount: instanceToInstance(patreonAccount, {
-                groups: ['userProfile'],
-                strategy: 'excludeAll',
-            }),
+            patreonAccount: patreonAccount ? {} : undefined,
             entitledTiers,
         }
     }
@@ -79,16 +71,11 @@ export class UsersController {
     ): Promise<void> {
         const user = request.user as User
 
-        if (!(await user.validatePassword(usersUpdatePassword.password))) {
+        if (!(await validatePassword(usersUpdatePassword.password, user.password))) {
             throw new ForbiddenException('Wrong password')
         }
 
-        await this.userRepository.save(
-            this.userRepository.create({
-                ...user,
-                password: usersUpdatePassword.newPassword,
-            }),
-        )
+        await this.usersRepository.updatePassword(user.id, usersUpdatePassword.newPassword)
     }
 
     @Post('username/update')
@@ -113,13 +100,17 @@ export class UsersController {
         if (await this.usersService.findByUsername(usersUpdateUsername.username)) {
             throw new ConflictException('username already used')
         }
-        const userWithNewUsername = this.userRepository.create({
+        const usernameUpdatedAt = new Date()
+        await this.usersRepository.update(user.id, {
+            username: usersUpdateUsername.username,
+            usernameUpdatedAt,
+        })
+        const updatedUser: User = {
             ...user,
             username: usersUpdateUsername.username,
-            usernameUpdatedAt: new Date(),
-        })
-        await this.userRepository.save(userWithNewUsername)
-        const tokens = await this.authService.getUserTokens(userWithNewUsername)
+            usernameUpdatedAt,
+        }
+        const tokens = await this.authService.getUserTokens(updatedUser)
 
         return {
             accessToken: tokens.accessToken,
@@ -131,23 +122,15 @@ export class UsersController {
     async keepUsername(@Req() request: Request): Promise<void> {
         const user = request.user as User
 
-        await this.userRepository.save({ ...user, usernameUpdatedAt: new Date() })
+        await this.usersRepository.update(user.id, { usernameUpdatedAt: new Date() })
     }
 
     @Delete('')
     async delete(@Req() request: Request): Promise<void> {
         const user = request.user as User
-        user &&
-            (await this.userRepository.save(
-                this.userRepository.create({
-                    ...user,
-                    enabled: false,
-                    username: `deletedAccount${user.id}`,
-                    email: `deletedAccount${user.id}@videogamemusicquiz.com`,
-                    password: null,
-                    currentHashedRefreshToken: null,
-                }),
-            ))
+        if (user) {
+            await this.usersRepository.softDeleteUser(user.id)
+        }
     }
 
     @Get('should-change-username')

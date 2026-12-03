@@ -11,12 +11,11 @@ import {
     UnauthorizedException,
     UseGuards,
 } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
 import dayjs from 'dayjs'
-import { Request } from 'express'
-import { MoreThan, Repository } from 'typeorm'
+import type { Request } from 'express'
 
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
+import { UsersRepository } from '../users/users.repository'
 import { UsersService } from '../users/users.service'
 import { AuthService } from './auth.service'
 import { AuthLoginDto } from './dto/auth-login.dto'
@@ -31,9 +30,8 @@ import { RecaptchaGuard } from './guards/recaptcha.guard'
 export class AuthController {
     constructor(
         private readonly usersService: UsersService,
-        private authService: AuthService,
-        @InjectRepository(User)
-        private userRepository: Repository<User>,
+        private readonly authService: AuthService,
+        private readonly usersRepository: UsersRepository,
     ) {}
 
     @Post('register')
@@ -69,7 +67,10 @@ export class AuthController {
         if (user === null) {
             throw new NotFoundException()
         }
-        await this.userRepository.save({ ...user, enabled: true, confirmationToken: null })
+        await this.usersRepository.update(user.id, {
+            enabled: true,
+            confirmationToken: null,
+        })
         return this.authService.getUserTokens(user)
     }
 
@@ -104,23 +105,17 @@ export class AuthController {
         @Param('token') token: string,
         @Body() authResetPassword: AuthResetPasswordDto,
     ): Promise<{ accessToken: string; refreshToken: string }> {
-        const user = await this.userRepository.findOne({
-            where: {
-                resetPasswordToken: token,
-                resetPasswordTokenCreatedAt: MoreThan(dayjs().subtract(1, 'day').toDate()),
-            },
-        })
+        const user = await this.usersRepository.findByValidResetToken(
+            token,
+            dayjs().subtract(1, 'day').toDate(),
+        )
         if (user === null) {
             throw new NotFoundException('This link has expired')
         }
-        await this.userRepository.save(
-            this.userRepository.create({
-                ...user,
-                password: authResetPassword.password,
-                resetPasswordToken: null,
-                resetPasswordTokenCreatedAt: null,
-            }),
-        )
+        await this.usersRepository.updatePassword(user.id, authResetPassword.password, {
+            resetPasswordToken: null,
+            resetPasswordTokenCreatedAt: null,
+        })
         return this.authService.getUserTokens(user)
     }
 
