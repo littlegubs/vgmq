@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config'
 import { AxiosResponse } from 'axios'
 import { firstValueFrom } from 'rxjs'
 
-import { Game } from '../games/entity/game.entity'
-import { User } from '../users/user.entity'
+import type { Game } from '../games/game.types'
+import type { User } from '../users/user.types'
 import { DiscordHttpService } from './discord.http.service'
 
 type DiscordMessageType = 'default' | 'success' | 'danger'
@@ -16,14 +16,14 @@ export class DiscordService {
         private configService: ConfigService,
     ) {}
     public async sendUpdateForGame(options: {
-        game: Game
+        game: Pick<Game, 'name' | 'slug'>
         content: string
-        user?: User
+        user?: Pick<User, 'id' | 'username'>
         thumbnail?: string
         image?: string
         type?: DiscordMessageType
         color?: number
-    }): Promise<AxiosResponse<any> | null> {
+    }): Promise<AxiosResponse<unknown> | null> {
         return firstValueFrom(
             this.discordHttpService.sendMessage({
                 embeds: [

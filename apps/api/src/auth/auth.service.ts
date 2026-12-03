@@ -4,11 +4,11 @@ import { MailerService } from '@nestjs-modules/mailer'
 import { Injectable, InternalServerErrorException, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
-import { InjectRepository } from '@nestjs/typeorm'
 import * as bcrypt from 'bcrypt'
-import { Repository } from 'typeorm'
 
-import { User } from '../users/user.entity'
+import { validatePassword } from '../users/user-password.util'
+import type { User } from '../users/user.types'
+import { UsersRepository } from '../users/users.repository'
 import { UsersService } from '../users/users.service'
 import { AuthLoginDto } from './dto/auth-login.dto'
 
@@ -23,9 +23,8 @@ export class AuthService {
         private readonly usersService: UsersService,
         private readonly jwtService: JwtService,
         private readonly configService: ConfigService,
-        @InjectRepository(User)
-        private usersRepository: Repository<User>,
-        private mailerService: MailerService,
+        private readonly usersRepository: UsersRepository,
+        private readonly mailerService: MailerService,
     ) {}
 
     public getJwtAccessToken(user: User): string {
@@ -60,7 +59,7 @@ export class AuthService {
         const refreshToken = this.getJwtRefreshToken(user)
         const currentHashedRefreshToken = await bcrypt.hash(refreshToken, 10)
         await this.usersRepository.update(user.id, {
-            currentHashedRefreshToken: currentHashedRefreshToken,
+            currentHashedRefreshToken,
         })
 
         return {
@@ -74,7 +73,7 @@ export class AuthService {
 
         const user = await this.usersService.findByEmail(email)
 
-        if (user && (await user.validatePassword(password))) {
+        if (user && (await validatePassword(password, user.password))) {
             if (!user.enabled) {
                 const banReason = user.banReason
                 throw new UnauthorizedException(
@@ -106,8 +105,7 @@ export class AuthService {
     }
 
     async logout(user: User): Promise<void> {
-        await this.usersRepository.save({
-            ...user,
+        await this.usersRepository.update(user.id, {
             currentHashedRefreshToken: null,
         })
     }
@@ -118,8 +116,7 @@ export class AuthService {
         if (vgmqClientUrl === undefined) {
             throw new InternalServerErrorException()
         }
-        await this.usersRepository.save({
-            ...user,
+        await this.usersRepository.update(user.id, {
             resetPasswordToken: token,
             resetPasswordTokenCreatedAt: new Date(),
         })

@@ -20,14 +20,8 @@
         "test:cov": "vitest run --coverage",
         "test:debug": "vitest --inspect-brk --inspect --fileParallelism=false",
         "test:e2e": "vitest run --config vitest.e2e.config.ts",
-        "typeorm": "typeorm-ts-node-commonjs -d ormconfig.ts",
-        "db:create": "typeorm-extension db:create -d ormconfig.ts",
-        "db:update-schema": "npm run typeorm schema:sync && npm run typeorm migration:run -- --fake",
-        "db:seed": "npm run build && typeorm-extension seed:run -d ormconfig.ts && node dist/src/seed-games",
         "generate-albums": "node dist/src/generate-albums",
-        "files:s3": "node dist/src/move-files-to-s3",
-        "refresh-games": "node dist/src/refresh-games",
-        "refresh-game-to-musics": "node dist/src/refresh-game-to-musics"
+        "refresh-games": "node dist/src/refresh-games"
     },
     "dependencies": {
         "@aws-sdk/client-s3": "3.1175.0",
@@ -47,7 +41,6 @@
         "@nestjs/platform-socket.io": "12.6.0",
         "@nestjs/schedule": "12.0.4",
         "@nestjs/serve-static": "12.1.1",
-        "@nestjs/typeorm": "12.0.3",
         "@nestjs/websockets": "12.6.0",
         "@socket.io/redis-adapter": "8.3.0",
         "@vgmq/db": "workspace:*",
@@ -62,10 +55,10 @@
         "form-data": "4.0.6",
         "handlebars": "4.7.10",
         "joi": "18.3.2",
+        "kysely": "0.29.6",
         "luxon": "3.7.2",
         "mime-types": "3.0.2",
         "music-metadata": "11.16.1",
-        "mysql2": "3.24.6",
         "nestjs-pino": "5.3.2",
         "node-vibrant": "4.0.4",
         "nodemailer": "10.6.1",
@@ -79,8 +72,7 @@
         "reflect-metadata": "0.2.2",
         "rxjs": "7.8.2",
         "socket.io": "4.8.4",
-        "typedi": "0.10.0",
-        "typeorm": "0.3.31"
+        "typedi": "0.10.0"
     },
     "devDependencies": {
         "@eslint/js": "9.39.5",
@@ -113,7 +105,6 @@
         "ts-loader": "9.6.2",
         "ts-node": "10.9.2",
         "tsconfig-paths": "4.2.0",
-        "typeorm-extension": "3.9.0",
         "typescript": "6.0.3",
         "typescript-eslint": "8.73.0",
         "unplugin-swc": "2.0.0",

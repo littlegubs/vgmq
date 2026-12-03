@@ -4,7 +4,7 @@ import { Strategy } from 'passport-jwt'
 import { Socket } from 'socket.io'
 
 import { LobbyStateRepository } from '../../lobbies/redis/lobby-state.repository'
-import { User } from '../../users/user.entity'
+import type { User } from '../../users/user.types'
 import { UsersService } from '../../users/users.service'
 
 @Injectable()

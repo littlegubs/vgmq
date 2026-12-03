@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { InjectQueue } from '@nestjs/bullmq'
 import {
     forwardRef,
@@ -8,7 +10,6 @@ import {
     UseFilters,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
-import { InjectRepository } from '@nestjs/typeorm'
 import {
     ConnectedSocket,
     MessageBody,
@@ -21,14 +22,12 @@ import {
 } from '@nestjs/websockets'
 import { Queue } from 'bullmq'
 import dayjs from 'dayjs'
-import { randomUUID } from 'node:crypto'
 import { Server } from 'socket.io'
-import { Not, Repository } from 'typeorm'
 
 import { WsNotFoundExceptionFilter } from '../auth/exception-filter/ws-not-found.exception-filter'
 import { WsUnauthorizedExceptionFilter } from '../auth/exception-filter/ws-unauthorized.exception-filter'
-import { GameToMusic } from '../games/entity/game-to-music.entity'
-import { OauthPatreon } from '../oauth/entities/oauth-patreon.entity'
+import { GameToMusicsRepository } from '../games/repositories/game-to-musics.repository'
+import { OauthPatreonRepository } from '../oauth/oauth-patreon.repository'
 import { UsersService } from '../users/users.service'
 import { shuffle } from '../utils/utils'
 import { InvalidPasswordException } from './exceptions/invalid-password.exception'
@@ -85,10 +84,8 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         private readonly jwtService: JwtService,
         private readonly userService: UsersService,
         private readonly lobbyStatService: LobbyStatService,
-        @InjectRepository(OauthPatreon)
-        private readonly oAuthPatreonRepository: Repository<OauthPatreon>,
-        @InjectRepository(GameToMusic)
-        private readonly gameToMusicRepository: Repository<GameToMusic>,
+        private readonly oauthPatreonRepository: OauthPatreonRepository,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
     ) {}
 
     private readonly logger = new Logger(LobbyGateway.name)
@@ -992,25 +989,14 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
     }
 
     async sendResultData(lobbyCode: string, client?: AuthenticatedSocket): Promise<void> {
-        const patreons = await this.oAuthPatreonRepository.find({
-            relations: { user: true },
-            where: { currentlyEntitledTiers: Not('') },
-            order: { campaignLifetimeSupportCents: 'DESC' },
-        })
+        const [patreons, databaseContributors] = await Promise.all([
+            this.oauthPatreonRepository.findActivePatreonUsernamesOrderedByLifetimeSupport(),
+            this.gameToMusicsRepository.getDatabaseContributors(),
+        ])
 
-        const databaseContributors = await this.gameToMusicRepository
-            .createQueryBuilder('gtm')
-            .select('user.username', 'username')
-            .addSelect('count(gtm.id)', 'contributions')
-            .innerJoin('gtm.addedBy', 'user')
-            .groupBy('user.username')
-            .orderBy('contributions', 'DESC')
-            .getRawMany<{ username: string }>()
-
-        // SELECT count(*), addedById, username FROM vgmq.game_to_music join vgmq.user on user.id = addedById group by addedById;
         const data = {
-            patreons: patreons.map((patreon) => patreon.user.username),
-            databaseContributors: databaseContributors.map((contributor) => contributor.username),
+            patreons,
+            databaseContributors,
         }
 
         const receiver = client ?? this.server.to(lobbyCode)

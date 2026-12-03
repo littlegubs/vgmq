@@ -1,23 +1,34 @@
 import { HttpService } from '@nestjs/axios'
-import { HttpException, Injectable, InternalServerErrorException } from '@nestjs/common'
+import {
+    HttpException,
+    Inject,
+    Injectable,
+    InternalServerErrorException,
+    Logger,
+} from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import axios, { AxiosError } from 'axios'
-import { MoreThan } from 'typeorm'
+import type { RedisClientType } from 'redis'
+import { firstValueFrom } from 'rxjs'
 
-import { IgdbClient } from '../entity/igdb.entity'
-import { IgdbGame } from '../igdb.type'
+import type { IgdbGame } from '../igdb.type'
+
+export const IGDB_ACCESS_TOKEN_REDIS_KEY = 'igdb:access_token'
+const DEFAULT_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
 
 @Injectable()
 export class IgdbHttpService {
+    private readonly logger = new Logger(IgdbHttpService.name)
     #twitchClientId: string
     #twitchClientSecret: string
 
     constructor(
-        private httpService: HttpService,
-        private configService: ConfigService,
+        private readonly httpService: HttpService,
+        private readonly configService: ConfigService,
+        @Inject('RedisClient') private readonly redisClient: RedisClientType,
     ) {
-        const twitchClientId = this.configService.get('TWITCH_CLIENT_ID')
-        const twitchClientSecret = this.configService.get('TWITCH_CLIENT_SECRET')
+        const twitchClientId = this.configService.get<string>('TWITCH_CLIENT_ID')
+        const twitchClientSecret = this.configService.get<string>('TWITCH_CLIENT_SECRET')
 
         if (twitchClientId === undefined || twitchClientSecret === undefined) {
             throw new InternalServerErrorException()
@@ -27,53 +38,59 @@ export class IgdbHttpService {
     }
 
     async getAccessToken(): Promise<string> {
-        const date = new Date()
-        date.setDate(date.getDate() - 30)
-        const igdbClient = await IgdbClient.findOne({
-            where: {
-                updatedAt: MoreThan(date),
-            },
-        })
-        if (igdbClient !== null) {
-            return igdbClient.accessToken
+        try {
+            const cachedToken = await this.redisClient.get(IGDB_ACCESS_TOKEN_REDIS_KEY)
+            if (cachedToken) {
+                return cachedToken
+            }
+        } catch (error) {
+            this.logger.warn('Failed to read IGDB access token from Redis', error)
         }
-        if (this.#twitchClientId === undefined || this.#twitchClientSecret === undefined) {
+
+        if (!this.#twitchClientId || !this.#twitchClientSecret) {
             throw new HttpException('missing twitch client properties', 500)
         }
 
-        return new Promise<string>((resolve) => {
-            this.httpService
-                .post<{
+        let tokenResponse: {
+            access_token: string
+            expires_in?: number
+            token_type: string
+        }
+        try {
+            const res = await firstValueFrom(
+                this.httpService.post<{
                     access_token: string
-                    expires_in: number
-                    token_type: 'bearer'
+                    expires_in?: number
+                    token_type: string
                 }>(
                     `https://id.twitch.tv/oauth2/token?client_id=${this.#twitchClientId}&client_secret=${this.#twitchClientSecret}&grant_type=client_credentials`,
                     null,
-                )
-                .subscribe({
-                    next: async (res) => {
-                        await IgdbClient.clear()
-                        resolve(
-                            IgdbClient.create({ accessToken: res.data.access_token })
-                                .save()
-                                .then((igdbClient) => {
-                                    return igdbClient.accessToken
-                                }),
-                        )
-                    },
-                    error: () => {
-                        throw new HttpException('igdb get token failed', 500)
-                    },
-                })
-        })
+                ),
+            )
+            tokenResponse = res.data
+        } catch {
+            throw new HttpException('igdb get token failed', 500)
+        }
+
+        const rawExpires = tokenResponse.expires_in ?? DEFAULT_TOKEN_TTL_SECONDS
+        const ttlSeconds = Math.max(60, Math.min(DEFAULT_TOKEN_TTL_SECONDS, rawExpires - 300))
+
+        try {
+            await this.redisClient.set(IGDB_ACCESS_TOKEN_REDIS_KEY, tokenResponse.access_token, {
+                EX: ttlSeconds,
+            })
+        } catch (error) {
+            this.logger.warn('Failed to cache IGDB access token in Redis', error)
+        }
+
+        return tokenResponse.access_token
     }
 
     async getDataFromUrl(url: string): Promise<IgdbGame[]> {
         const accessToken = await this.getAccessToken()
-        return new Promise<IgdbGame[]>((resolve) => {
-            this.httpService
-                .post<IgdbGame[]>(
+        try {
+            const res = await firstValueFrom(
+                this.httpService.post<IgdbGame[]>(
                     'https://api.igdb.com/v4/games',
                     `fields category, parent_game.url, url ,alternative_names.name, cover.*,
                     first_release_date, version_parent.url, name, slug, videos.video_id, platforms.name, 
@@ -88,17 +105,16 @@ export class IgdbHttpService {
                             Authorization: `Bearer ${accessToken}`,
                         },
                     },
-                )
-                .subscribe((res) => {
-                    resolve(res.data)
-                })
-        }).catch((err: Error | AxiosError) => {
-            if (axios.isAxiosError(err)) {
-                if (err.response?.status === 429) {
+                ),
+            )
+            return res.data
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err as Error | AxiosError)) {
+                if ((err as AxiosError).response?.status === 429) {
                     throw new HttpException('IGDB api limit reached, please try again later', 429)
                 }
             }
             throw new InternalServerErrorException()
-        })
+        }
     }
 }

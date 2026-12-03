@@ -40,6 +40,7 @@ async function bootstrap(): Promise<void> {
         throw new Error('PORT not defined')
     }
 
+    app.enableShutdownHooks()
     await app.listen(port)
 }
 

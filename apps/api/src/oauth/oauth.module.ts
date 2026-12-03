@@ -1,15 +1,12 @@
+import * as process from 'node:process'
+
 import { HttpModule } from '@nestjs/axios'
 import { DynamicModule, Module, Provider } from '@nestjs/common'
-import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { AuthModule } from '../auth/auth.module'
-import { User } from '../users/user.entity'
-import { UsersService } from '../users/users.service'
-import { OauthPatreon } from './entities/oauth-patreon.entity'
+import { UsersModule } from '../users/users.module'
 import { OauthController } from './oauth.controller'
-import { PatreonService } from './services/patreon.service'
 import { GoogleStrategy } from './strategies/google.strategy'
-import process from 'node:process'
 
 @Module({})
 export class OauthModule {
@@ -29,9 +26,9 @@ export class OauthModule {
         return {
             module: OauthModule,
             controllers: [OauthController],
-            imports: [TypeOrmModule.forFeature([User, OauthPatreon]), HttpModule, AuthModule],
-            providers: [PatreonService, ...strategies, UsersService],
-            exports: [PatreonService],
+            imports: [UsersModule, AuthModule, HttpModule],
+            providers: [...strategies],
+            exports: [UsersModule],
         }
     }
 }

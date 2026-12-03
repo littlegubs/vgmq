@@ -1,6 +1,5 @@
 import {
     BadRequestException,
-    ClassSerializerInterceptor,
     Controller,
     Get,
     HttpCode,
@@ -10,28 +9,22 @@ import {
     Query,
     Req,
     Res,
-    SerializeOptions,
     UseGuards,
-    UseInterceptors,
 } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
 import type { Request, Response } from 'express'
-import { Like, Repository } from 'typeorm'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../users/roles.guard'
-import { User } from '../users/user.entity'
+import type { User } from '../users/user.types'
 import { CollectionsSearchDto } from './dto/collections-search.dto'
 import { GamesImportDto } from './dto/games-import.dto'
 import { GamesSearchDto } from './dto/games-search.dto'
 import { GenresSearchDto } from './dto/genres-search.dto'
 import { ThemesSearchDto } from './dto/themes-search.dto'
-import { Collection } from './entity/collection.entity'
-import { Game } from './entity/game.entity'
-import { Genre } from './entity/genre.entity'
-import { Platform } from './entity/platform.entity'
-import { Theme } from './entity/theme.entity'
+import type { Collection, GameDetail, GameListItem, Genre, Theme } from './game.types'
 import { IgdbHttpService } from './http/igdb.http.service'
+import { GamesRepository } from './repositories/games.repository'
+import { TaxonomiesRepository } from './repositories/taxonomies.repository'
 import { GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
 
@@ -39,56 +32,29 @@ import { IgdbService } from './services/igdb.service'
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class GamesController {
     constructor(
-        private gamesService: GamesService,
-        private igdbService: IgdbService,
-        @InjectRepository(Game) private gamesRepository: Repository<Game>,
-        @InjectRepository(User) private userRepository: Repository<User>,
-        private igdbHttpService: IgdbHttpService,
-        @InjectRepository(Platform) private platformRepository: Repository<Platform>,
-        @InjectRepository(Collection) private collectionRepository: Repository<Collection>,
-        @InjectRepository(Genre) private genreRepository: Repository<Genre>,
-        @InjectRepository(Theme) private themeRepository: Repository<Theme>,
+        private readonly gamesService: GamesService,
+        private readonly igdbService: IgdbService,
+        private readonly gamesRepository: GamesRepository,
+        private readonly taxonomiesRepository: TaxonomiesRepository,
+        private readonly igdbHttpService: IgdbHttpService,
     ) {}
 
     @Get('')
-    @UseInterceptors(ClassSerializerInterceptor)
-    @SerializeOptions({
-        groups: ['game-list'],
-    })
     async getAll(
         @Query() query: GamesSearchDto,
         @Req() request: Request,
-    ): Promise<{ data: Game[]; count: number }> {
+    ): Promise<{ data: GameListItem[]; count: number }> {
         const user = request.user as User
-        let [games, count] = await this.gamesService.findByName(query.query, {
+        const [games, count] = await this.gamesService.findByName(query.query, {
             limit: query.limit,
             skip: query.skip,
             ...(query.filterByUser && { filterByUser: user }),
+            currentUserId: user.id,
             showDisabled: query.showDisabled,
             onlyShowWithoutMusics: query.onlyShowWithoutMusics,
             sortBy: query.sortBy,
             nsfw: query.nsfw,
         })
-
-        // TODO try mikrORM because i'm writing some mad bullshit to make things work with TypeORM
-        // mapping on every game to get a platform name is ridiculous
-        // @ts-ignore
-        games = await Promise.all(
-            games.map(async (game) => {
-                const gameIds = await this.gamesService.getGamesIdsForUser(user)
-                return {
-                    ...game,
-                    platforms: await Promise.all(
-                        game.platformIds.map(async (id) => {
-                            return this.platformRepository.findOneBy({
-                                id,
-                            })
-                        }),
-                    ),
-                    selectedByUser: gameIds.includes(game.id),
-                }
-            }),
-        )
 
         return {
             data: games,
@@ -130,67 +96,37 @@ export class GamesController {
 
     @Get('/:slug/add')
     async addToList(@Param('slug') slug: string, @Req() request: Request): Promise<void> {
-        const game = await this.gamesRepository.findOne({
-            where: {
-                slug,
-            },
-        })
+        const game = await this.gamesRepository.findBySlug(slug)
         if (game === null) {
             throw new NotFoundException()
         }
         const user = request.user as User
-        const games = await this.gamesRepository
-            .createQueryBuilder('g')
-            .leftJoin('g.users', 'user')
-            .andWhere('user.id = :id', { id: user.id })
-            .getMany()
-        await this.userRepository.save({ ...user, games: [...games, game] })
+        await this.gamesRepository.addUserGame(user.id, game.id)
     }
 
     @Get('/:slug/remove')
     async removeFromList(@Param('slug') slug: string, @Req() request: Request): Promise<void> {
-        const gameToRemove = await this.gamesRepository.findOne({
-            where: {
-                slug,
-            },
-        })
+        const gameToRemove = await this.gamesRepository.findBySlug(slug)
         if (gameToRemove === null) {
             throw new NotFoundException()
         }
         const user = request.user as User
-        const games = await this.gamesRepository
-            .createQueryBuilder('g')
-            .leftJoin('g.users', 'user')
-            .andWhere('user.id = :id', { id: user.id })
-            .getMany()
-        await this.userRepository.save({
-            ...user,
-            games: games.filter((game) => game.id !== gameToRemove.id),
-        })
+        await this.gamesRepository.removeUserGame(user.id, gameToRemove.id)
     }
 
     @Get('/collections')
     async getCollections(@Query() query: CollectionsSearchDto): Promise<Collection[]> {
-        return this.collectionRepository.find({
-            where: { name: Like(`%${query.query}%`) },
-            order: { name: 'ASC' },
-        })
+        return this.taxonomiesRepository.searchCollections(query.query)
     }
 
     @Get('/genres')
     async getGenres(@Query() query: GenresSearchDto): Promise<Genre[]> {
-        return this.genreRepository.find({
-            where: { name: Like(`%${query.query}%`) },
-            order: { name: 'ASC' },
-        })
+        return this.taxonomiesRepository.searchGenres(query.query)
     }
 
     @Get('/themes')
     async getThemes(@Query() query: ThemesSearchDto): Promise<Theme[]> {
-        return this.themeRepository.find({
-            where: { name: Like(`%${query.query}%`) },
-            order: { name: 'ASC' },
-        })
+        return this.taxonomiesRepository.searchThemes(query.query)
     }
 
     @Get('/search-index')
@@ -215,7 +151,7 @@ export class GamesController {
     }
 
     @Get('/:slug')
-    async get(@Param('slug') slug: string): Promise<Game> {
+    async get(@Param('slug') slug: string): Promise<GameDetail> {
         return this.gamesService.getGameWithMusics(slug)
     }
 }

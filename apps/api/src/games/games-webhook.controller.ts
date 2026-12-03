@@ -1,29 +1,17 @@
 import { InjectQueue } from '@nestjs/bullmq'
 import { Body, Controller, HttpCode, Post, Req, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
 import { Queue } from 'bullmq'
-import { Request } from 'express'
-import { Repository } from 'typeorm'
+import type { Request } from 'express'
 
-import { User } from '../users/user.entity'
-import { Game } from './entity/game.entity'
-import { IgdbGame } from './igdb.type'
-import { GamesService } from './services/games.service'
-import { IgdbService } from './services/igdb.service'
+import type { IgdbGame } from './igdb.type'
 
 @Controller('games/webhook')
 export class WebhookController {
     constructor(
-        private gamesService: GamesService,
-        private igdbService: IgdbService,
-        @InjectRepository(Game)
-        private gamesRepository: Repository<Game>,
-        @InjectRepository(User)
-        private userRepository: Repository<User>,
-        private configService: ConfigService,
+        private readonly configService: ConfigService,
         @InjectQueue('igdbWebhook')
-        private igdbWebhookQueue: Queue,
+        private readonly igdbWebhookQueue: Queue,
     ) {}
 
     @Post('/update')
@@ -34,7 +22,6 @@ export class WebhookController {
         }
 
         await this.igdbWebhookQueue.add('gameUpdate', body, { removeOnComplete: true })
-        return
     }
 
     @Post('/delete')
@@ -45,6 +32,5 @@ export class WebhookController {
         }
 
         await this.igdbWebhookQueue.add('gameRemove', body, { removeOnComplete: true })
-        return
     }
 }

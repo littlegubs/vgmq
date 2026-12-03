@@ -1,30 +1,30 @@
-import * as path from 'path'
+import { spawn } from 'child_process'
 import { createHash } from 'node:crypto'
+import * as path from 'path'
 
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
+import { ConfigService } from '@nestjs/config'
 import { extension } from 'mime-types'
-import { RedisClientType } from 'redis'
-import { Brackets, Repository } from 'typeorm'
+import type { IAudioMetadata } from 'music-metadata'
+import { Vibrant } from 'node-vibrant/node'
+import type { RedisClientType } from 'redis'
 
 import { DiscordService } from '../../discord/discord.service'
-import { File } from '../../entity/file.entity'
-import { User } from '../../users/user.entity'
-import { GameSearchSortBy } from '../dto/games-search.dto'
-import { AlternativeName } from '../entity/alternative-name.entity'
-import { Collection } from '../entity/collection.entity'
-import { ColorPalette } from '../entity/color-palette.entity'
-import { Cover } from '../entity/cover.entity'
-import { GameAlbum } from '../entity/game-album.entity'
-import { GameToMusic } from '../entity/game-to-music.entity'
-import { Game } from '../entity/game.entity'
-import { Music } from '../entity/music.entity'
-import { CachedGameSearchIndex, GameSearchIndexPayload } from '../types/game-search-index.interface'
-import { Vibrant } from 'node-vibrant/node'
-import { StorageService } from '../../storage/storage.interface'
+import { FilesRepository } from '../../files/files.repository'
 import { PRIVATE_STORAGE, PUBLIC_STORAGE } from '../../storage/storage.constants'
-import { ConfigService } from '@nestjs/config'
-import { spawn } from 'child_process'
+import { StorageService } from '../../storage/storage.interface'
+import type { User } from '../../users/user.types'
+import { GameSearchSortBy } from '../dto/games-search.dto'
+import type { Game, GameAlbum, GameDetail, GameListItem } from '../game.types'
+import { AlternativeNamesRepository } from '../repositories/alternative-names.repository'
+import { GameAlbumsRepository } from '../repositories/game-albums.repository'
+import { GameToMusicsRepository } from '../repositories/game-to-musics.repository'
+import { GamesRepository } from '../repositories/games.repository'
+import { TaxonomiesRepository } from '../repositories/taxonomies.repository'
+import type {
+    CachedGameSearchIndex,
+    GameSearchIndexPayload,
+} from '../types/game-search-index.interface'
 
 export const SEARCH_INDEX_CACHE_KEY = 'games:search-index:v1'
 export const SEARCH_INDEX_CACHE_TTL_SECONDS = 300
@@ -36,112 +36,43 @@ export class GamesService {
     private readonly logger = new Logger(GamesService.name)
 
     constructor(
-        @InjectRepository(Game) private gameRepository: Repository<Game>,
-        @InjectRepository(Cover) private coverRepository: Repository<Cover>,
-        @InjectRepository(ColorPalette) private colorPaletteRepository: Repository<ColorPalette>,
-        @InjectRepository(Music) private musicRepository: Repository<Music>,
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        @InjectRepository(File) private fileRepository: Repository<File>,
-        @InjectRepository(AlternativeName)
-        private alternativeNameRepository: Repository<AlternativeName>,
-        @InjectRepository(GameAlbum) private gameAlbumRepository: Repository<GameAlbum>,
-        @InjectRepository(Collection) private collectionRepository: Repository<Collection>,
-        @Inject(PRIVATE_STORAGE) private privateStorageService: StorageService,
-        @Inject(PUBLIC_STORAGE) private publicStorageService: StorageService,
-        private discordService: DiscordService,
-        private configService: ConfigService,
+        private readonly gamesRepository: GamesRepository,
+        private readonly gameAlbumsRepository: GameAlbumsRepository,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
+        private readonly taxonomiesRepository: TaxonomiesRepository,
+        private readonly alternativeNamesRepository: AlternativeNamesRepository,
+        private readonly filesRepository: FilesRepository,
+        @Inject(PRIVATE_STORAGE) private readonly privateStorageService: StorageService,
+        @Inject(PUBLIC_STORAGE) private readonly publicStorageService: StorageService,
+        private readonly discordService: DiscordService,
+        private readonly configService: ConfigService,
         @Inject('RedisClient') private readonly redisClient: RedisClientType,
     ) {}
+
     async findByName(
         query: string,
         options?: {
             showDisabled?: boolean
             onlyShowWithoutMusics?: boolean
             filterByUser?: User
-            sortBy: GameSearchSortBy
+            currentUserId?: number
+            sortBy?: GameSearchSortBy
             limit?: number
             skip?: number
             nsfw?: boolean
         },
-    ): Promise<[Game[], number]> {
-        const qb = this.gameRepository
-            .createQueryBuilder('game')
-            .addSelect((sbq) => {
-                return sbq
-                    .select('COUNT(*)', 'count')
-                    .from('user_games', 'ug')
-                    .where('ug.gameId = game.id')
-            }, 'countUsers')
-            .leftJoin('game.alternativeNames', 'alternativeName')
-            .loadRelationCountAndMap('game.countMusics', 'game.musics', 'countMusics', (qb) => {
-                return qb.andWhere('countMusics.deleted = 0')
-            })
-            .loadRelationCountAndMap('game.countUsers', 'game.users', 'countUsers')
-            .leftJoinAndSelect('game.cover', 'cover')
-            .leftJoinAndSelect('cover.colorPalette', 'colorPalette')
-            .loadRelationIdAndMap('game.platformIds', 'game.platforms')
-            .where(
-                new Brackets((qb) => {
-                    qb.orWhere('game.name LIKE :name').orWhere(
-                        new Brackets((qb) => {
-                            qb.andWhere('alternativeName.name LIKE :name').andWhere(
-                                'alternativeName.enabled = 1',
-                            )
-                        }),
-                    )
-                }),
-            )
-            .setParameter('name', `%${query}%`)
-            .groupBy('game.id')
-        if (options?.showDisabled === false) {
-            qb.andWhere('game.enabled = 1')
-        }
-
-        if (
-            options?.onlyShowWithoutMusics !== undefined &&
-            options?.onlyShowWithoutMusics !== false
-        ) {
-            qb.leftJoin('game.musics', 'music').andWhere('music.id IS NULL')
-        }
-
-        if (options?.filterByUser instanceof User) {
-            qb.leftJoin('game.users', 'user').andWhere('user.id = :userId', {
-                userId: options.filterByUser.id,
-            })
-        }
-
-        if (!options?.nsfw) {
-            qb.andWhere('game.nsfw != 1')
-        }
-
-        if (options?.sortBy === GameSearchSortBy.NameDesc) {
-            qb.addOrderBy('game.name', 'DESC')
-        } else {
-            switch (options?.sortBy) {
-                case GameSearchSortBy.CountUsersAsc:
-                    qb.addOrderBy('countUsers', 'ASC')
-                    break
-                case GameSearchSortBy.CountUsersDesc:
-                    qb.addOrderBy('countUsers', 'DESC')
-                    break
-                case GameSearchSortBy.CountMusicsAsc:
-                    qb.addOrderBy('countMusics', 'ASC')
-                    break
-                case GameSearchSortBy.CountMusicsDesc:
-                    qb.addOrderBy('countMusics', 'DESC')
-                    break
-            }
-            qb.addOrderBy('game.name')
-        }
-
-        if (options?.limit !== undefined) {
-            qb.limit(options?.limit)
-        }
-
-        if (options?.skip !== undefined) {
-            qb.offset(options?.skip)
-        }
-        return qb.getManyAndCount()
+    ): Promise<[GameListItem[], number]> {
+        return this.gamesRepository.findByName(query, {
+            showDisabled: options?.showDisabled,
+            onlyShowWithoutMusics: options?.onlyShowWithoutMusics,
+            filterByUserId:
+                options?.filterByUser !== undefined ? options.filterByUser.id : undefined,
+            currentUserId: options?.currentUserId ?? options?.filterByUser?.id,
+            sortBy: options?.sortBy,
+            limit: options?.limit,
+            skip: options?.skip,
+            nsfw: options?.nsfw,
+        })
     }
 
     async getSearchIndex(): Promise<CachedGameSearchIndex> {
@@ -160,35 +91,17 @@ export class GamesService {
             this.logger.warn('Failed to read search index from Redis cache', error)
         }
 
-        const [enabledGameRows, enabledAltNameRows, collectionRows] = await Promise.all([
-            this.gameRepository
-                .createQueryBuilder('g')
-                .select('g.name', 'name')
-                .where('g.enabled = 1')
-                .getRawMany<{ name: string }>(),
-            this.alternativeNameRepository
-                .createQueryBuilder('an')
-                .innerJoin('an.game', 'g')
-                .select('an.name', 'name')
-                .where('an.enabled = 1')
-                .andWhere('g.enabled = 1')
-                .getRawMany<{ name: string }>(),
-            this.collectionRepository
-                .createQueryBuilder('c')
-                .select('c.name', 'name')
-                .getRawMany<{ name: string }>(),
+        const [enabledGameNames, enabledAltNames, collectionNames] = await Promise.all([
+            this.gamesRepository.findEnabledGameNames(),
+            this.alternativeNamesRepository.findEnabledNamesOfEnabledGames(),
+            this.taxonomiesRepository.findAllCollectionNames(),
         ])
 
         const payload: GameSearchIndexPayload = {
-            games: Array.from(
-                new Set([
-                    ...enabledGameRows.map((row) => row.name),
-                    ...enabledAltNameRows.map((row) => row.name),
-                ]),
-            ).sort(compareCodeUnit),
-            collections: Array.from(new Set(collectionRows.map((row) => row.name))).sort(
+            games: Array.from(new Set([...enabledGameNames, ...enabledAltNames])).sort(
                 compareCodeUnit,
             ),
+            collections: Array.from(new Set(collectionNames)).sort(compareCodeUnit),
         }
         const payloadJson = JSON.stringify(payload)
         const etag = `"${createHash('sha1').update(payloadJson).digest('hex')}"`
@@ -214,41 +127,20 @@ export class GamesService {
     }
 
     async getGamesIdsForUser(user: User): Promise<number[]> {
-        const qb = this.gameRepository
-            .createQueryBuilder('game')
-            .select('game.id')
-            .leftJoin('game.users', 'user')
-            .andWhere('user.id = :userId', { userId: user.id })
-        const rawValues = await qb.getRawMany<{ game_id: number }>()
-        return rawValues.map((game) => game.game_id)
+        return this.gamesRepository.getUserGameIds(user.id)
     }
 
-    async toggle(slug: string): Promise<Game> {
-        const game = await this.gameRepository.findOne({
-            relations: {
-                alternativeNames: true,
-                musics: {
-                    derivedGameToMusics: {
-                        game: true,
-                    },
-                    originalGameToMusic: {
-                        game: true,
-                    },
-                },
-            },
-            where: {
-                slug,
-            },
-        })
+    async toggle(slug: string): Promise<GameDetail> {
+        const game = await this.gamesRepository.toggleEnabled(slug)
         if (game === null) {
             throw new NotFoundException()
         }
-        return this.gameRepository.save({ ...game, enabled: !game.enabled })
+        await this.invalidateSearchIndexCache()
+        return game
     }
 
     async uploadMusics(game: Game, files: Array<Express.Multer.File>, user: User): Promise<void> {
-        let musics: GameToMusic[] = []
-        // eslint-disable-next-line import/no-unresolved
+        const addedMusics: Array<{ title: string; artist: string | null }> = []
         const mm = await import('music-metadata')
         for (const file of files) {
             const metadata = await mm.parseBuffer(file.buffer, file.mimetype, {
@@ -258,7 +150,7 @@ export class GamesService {
 
             const exactDuration = await this.getExactMusicDuration(file.buffer).catch((err) => {
                 console.warn('ffprobe failed, falling back to metadata guess', err)
-                return metadata.format.duration
+                return metadata.format.duration ?? 0
             })
             const filePath = `${game.slug}/${Math.random().toString(36).slice(2, 9)}${path.extname(
                 file.originalname,
@@ -267,38 +159,31 @@ export class GamesService {
             const album = await this.generateAlbum(metadata, game, user)
             const title = metadata.common.title ?? file.originalname
             const artist = metadata.common.artist ?? 'unknown artist'
-            const disk = metadata.common.disk?.no
-            const track = metadata.common.track?.no
-            musics = [
-                ...musics,
-                await this.gameToMusicRepository.save({
-                    game,
-                    title,
-                    artist,
-                    disk,
-                    track,
-                    music: this.musicRepository.create({
-                        title,
-                        artist,
-                        duration: exactDuration,
-                        disk,
-                        track,
-                        file: this.fileRepository.create({
-                            path: filePath,
-                            originalFilename: file.originalname,
-                            mimeType: file.mimetype,
-                            size: file.size,
-                        }),
-                    }),
-                    ...(album && { album: album }),
-                    addedBy: user,
-                }),
-            ]
+            const disk = metadata.common.disk?.no ?? null
+            const track = metadata.common.track?.no ?? null
+
+            const created = await this.gameToMusicsRepository.createWithMusicAndFile({
+                gameId: game.id,
+                addedById: user.id,
+                albumId: album?.id ?? null,
+                title,
+                artist,
+                disk,
+                track,
+                duration: exactDuration,
+                file: {
+                    path: filePath,
+                    originalFilename: file.originalname,
+                    mimeType: file.mimetype,
+                    size: file.size,
+                },
+            })
+            addedMusics.push({ title: created.title, artist: created.artist })
         }
         try {
             let content = 'New musics added:\n'
-            for (const music of musics) {
-                content += `${music.music.title} - ${music.music.artist}\n`
+            for (const music of addedMusics) {
+                content += `${music.title} - ${music.artist}\n`
             }
             void this.discordService.sendUpdateForGame({ game, content, user, type: 'success' })
         } catch (e) {
@@ -311,10 +196,6 @@ export class GamesService {
             const ffmpegPath = this.configService.get<string>('FFMPEG_PATH') ?? 'ffmpeg'
             const ffmpegArgs = this.configService.get<string>('FFMPEG_ARGS') ?? ''
 
-            // The magic command:
-            // -i pipe:0 : Read from stdin
-            // -vn       : Ignore all video/image streams (drops the cover art)
-            // -f null - : Throw the output away
             const commandArgs = `${ffmpegArgs} -i pipe:0 -vn -f null -`
 
             const ffmpegProcess = spawn(ffmpegPath, commandArgs.split(' ').filter(Boolean), {
@@ -324,12 +205,10 @@ export class GamesService {
 
             let stderrOutput = ''
 
-            // Note: ffmpeg logs its progress to stderr, NOT stdout!
             ffmpegProcess.stderr.on('data', (data: Buffer) => {
                 stderrOutput += data.toString()
             })
 
-            // Keep stdout drained just in case
             ffmpegProcess.stdout.on('data', () => {})
 
             ffmpegProcess.on('close', () => {
@@ -337,7 +216,7 @@ export class GamesService {
                 const lastTime = timeMatches ? timeMatches[timeMatches.length - 1] : undefined
 
                 if (lastTime) {
-                    const timeString = lastTime.replace('time=', '') // "00:00:28.47"
+                    const timeString = lastTime.replace('time=', '')
 
                     const parts = timeString.split(':')
                     const hours = parseInt(parts[0] ?? '0', 10)
@@ -355,163 +234,126 @@ export class GamesService {
                 }
             })
 
-            // Pipe the file buffer
             ffmpegProcess.stdin.write(buffer)
             ffmpegProcess.stdin.end()
         })
     }
 
-    /**
-     * TODO I'm forced to use type "any" for the metadata since i'm importing "music-metadata" asynchronously, fix this
-     */
-    private async generateAlbum(metadata: any, game: Game, user?: User): Promise<null | GameAlbum> {
+    private async generateAlbum(
+        metadata: IAudioMetadata,
+        game: Game,
+        user?: User,
+    ): Promise<null | GameAlbum> {
         const metadataAlbum = metadata.common.album
-        let album: GameAlbum | null = null
-        if (metadataAlbum !== undefined && metadataAlbum !== '') {
-            album = await this.gameAlbumRepository.findOne({
-                relations: ['game'],
-                where: { name: metadataAlbum, game: { id: game.id } },
-            })
-            if (album === null) {
-                album = await this.gameAlbumRepository.save(
-                    this.gameAlbumRepository.create({
-                        game,
-                        name: metadataAlbum,
-                        date: String(metadata.common.year),
-                        createdBy: user,
-                        updatedBy: user,
-                    }),
+        if (metadataAlbum === undefined || metadataAlbum === '') {
+            return null
+        }
+
+        const existing = await this.gameAlbumsRepository.findByNameAndGameId(metadataAlbum, game.id)
+        if (existing !== null) {
+            return existing
+        }
+
+        let coverFileId: number | null = null
+        const metadataCover = metadata.common.picture?.[0]
+        if (metadataCover !== undefined) {
+            const coverExtension = extension(metadataCover.format)
+            if (coverExtension !== false) {
+                const coverPath = `games/${game.slug}/${Math.random()
+                    .toString(36)
+                    .slice(2, 9)}.${coverExtension}`
+                await this.publicStorageService.putObject(
+                    coverPath,
+                    Buffer.from(metadataCover.data),
                 )
-                const metadataCover = metadata.common.picture?.[0]
-                if (metadataCover !== undefined) {
-                    const coverExtension = extension(metadataCover.format)
-                    if (coverExtension !== false) {
-                        const coverPath = `games/${game.slug}/${Math.random()
-                            .toString(36)
-                            .slice(2, 9)}.${coverExtension}`
-                        await this.publicStorageService.putObject(coverPath, metadataCover.data)
-                        album = this.gameAlbumRepository.create({
-                            ...album,
-                            cover: this.fileRepository.create({
-                                path: coverPath,
-                                originalFilename: metadataAlbum,
-                                mimeType: metadataCover.format,
-                                size: metadataCover.data.byteLength,
-                                private: false,
-                            }),
-                        })
-                    }
-                }
-                album = await this.gameAlbumRepository.save(album)
+                const coverFile = await this.filesRepository.create({
+                    path: coverPath,
+                    originalFilename: metadataAlbum,
+                    mimeType: metadataCover.format,
+                    size: metadataCover.data.byteLength,
+                    isPrivate: false,
+                })
+                coverFileId = coverFile.id
             }
         }
+
+        const album = await this.gameAlbumsRepository.create({
+            gameId: game.id,
+            name: metadataAlbum,
+            date: String(metadata.common.year),
+            createdById: user?.id ?? null,
+            coverFileId,
+        })
+
+        try {
+            void this.discordService.sendUpdateForGame({
+                game,
+                content: `new album created: **${album.name}**`,
+                user,
+                type: 'success',
+            })
+        } catch (e) {
+            console.error(e)
+        }
+
         return album
     }
 
-    async getGameWithMusics(slug: string): Promise<Game> {
-        const game = await this.gameRepository
-            .createQueryBuilder('game')
-            .leftJoinAndSelect('game.cover', 'cover')
-            .leftJoinAndSelect('cover.colorPalette', 'colorPalette')
-            .leftJoinAndSelect('game.alternativeNames', 'alternativeNames')
-            .leftJoinAndSelect('game.albums', 'albums')
-            .leftJoinAndSelect('albums.cover', 'albumCover')
-            .leftJoinAndSelect('albums.musics', 'musics', 'musics.deleted = false')
-            .leftJoinAndSelect('musics.music', 'music')
-            .leftJoinAndSelect('musics.derivedGameToMusics', 'derivedGameToMusics')
-            .leftJoinAndSelect('derivedGameToMusics.game', 'derivedGame')
-            .leftJoinAndSelect('musics.originalGameToMusic', 'originalGameToMusic')
-            .leftJoinAndSelect('originalGameToMusic.game', 'originalGame')
-            .leftJoinAndSelect('game.platforms', 'platforms')
-            .leftJoinAndSelect('game.collections', 'collections')
-            .leftJoinAndSelect('game.themes', 'themes')
-            .leftJoinAndSelect('game.genres', 'genres')
-            .where('game.slug = :slug', { slug })
-            .orderBy('albums.date', 'DESC')
-            .addOrderBy('musics.disk', 'ASC')
-            .addOrderBy('musics.track', 'ASC')
-            .addOrderBy('music.disk', 'ASC')
-            .addOrderBy('music.track', 'ASC')
-            .getOne()
+    async getGameWithMusics(slug: string): Promise<GameDetail> {
+        const game = await this.gamesRepository.getGameWithMusics(slug)
         if (game === null) {
             throw new NotFoundException()
         }
-        game.musics = await this.gameToMusicRepository
-            .createQueryBuilder('gmt')
-            .leftJoinAndSelect('gmt.derivedGameToMusics', 'dgtm')
-            .leftJoinAndSelect('dgtm.game', 'dgtmg')
-            .leftJoinAndSelect('gmt.originalGameToMusic', 'ogtm')
-            .leftJoinAndSelect('ogtm.game', 'ogtmg')
-            .leftJoinAndSelect('gmt.music', 'music')
-            .andWhere('gmt.gameId = :id', { id: game.id })
-            .andWhere('gmt.album IS NULL')
-            .andWhere('gmt.deleted = 0')
-            .orderBy({
-                'gmt.disk': 'ASC',
-                'gmt.track': 'ASC',
-                'music.disk': 'ASC',
-                'music.track': 'ASC',
-            })
-            .getMany()
-
         return game
     }
 
     async updateGameCoverColorPalette(): Promise<void> {
-        const covers = await this.coverRepository.find()
-        for (const cover of covers) {
+        const gamesWithCover = await this.gamesRepository.findGamesWithCover()
+        for (const game of gamesWithCover) {
             const colorPalette = await Vibrant.from(
-                `https://images.igdb.com/igdb/image/upload/t_1080p/${cover.imageId}.jpg`,
+                `https://images.igdb.com/igdb/image/upload/t_1080p/${game.coverImageId}.jpg`,
             ).getPalette()
-            await this.coverRepository.save({
-                ...cover,
-                colorPalette: this.colorPaletteRepository.create({
-                    vibrantHex: colorPalette.Vibrant?.hex,
-                    mutedHex: colorPalette.Muted?.hex,
-                    darkMutedHex: colorPalette.DarkMuted?.hex,
-                    darkVibrantHex: colorPalette.DarkVibrant?.hex,
-                    lightMutedHex: colorPalette.LightMuted?.hex,
-                    lightVibrantHex: colorPalette.LightVibrant?.hex,
-                    backgroundColorHex: colorPalette.DarkVibrant?.hex,
-                    colorHex: colorPalette.Vibrant?.hex,
-                }),
-            })
+            await this.gamesRepository.updateCoverPalette(
+                game.id,
+                colorPalette.DarkVibrant?.hex ?? null,
+                colorPalette.Vibrant?.hex ?? null,
+            )
         }
     }
 
     async generateAlbums(): Promise<void> {
-        const games = await this.gameRepository
-            .createQueryBuilder('g')
-            .innerJoinAndSelect('g.musics', 'gm')
-            .innerJoinAndSelect('gm.music', 'm')
-            .innerJoinAndSelect('m.file', 'f')
-            .andWhere('gm.album IS NULL')
-            .orderBy('g.name')
-            .getMany()
-        for (const game of games) {
-            await this.generateAlbumFromExistingFiles(game)
+        const gamesWithUnalbumed = await this.gamesRepository.findGamesWithUnalbumedMusics()
+        for (const entry of gamesWithUnalbumed) {
+            await this.generateAlbumFromExistingFiles(entry.game, entry.musics)
         }
     }
 
-    public async generateAlbumFromExistingFiles(game: Game, user?: User): Promise<void> {
-        // eslint-disable-next-line import/no-unresolved
+    public async generateAlbumFromExistingFiles(
+        game: Game,
+        musics: Awaited<
+            ReturnType<GamesRepository['findGamesWithUnalbumedMusics']>
+        >[number]['musics'],
+        user?: User,
+    ): Promise<void> {
         const mm = await import('music-metadata')
-        for (const gameToMusic of game.musics) {
+        for (const gameToMusic of musics) {
+            if (!gameToMusic.music.file) {
+                continue
+            }
             const buffer = await this.privateStorageService.getObject(gameToMusic.music.file.path)
             const metadata = await mm.parseBuffer(buffer, gameToMusic.music.file.mimeType, {
                 duration: true,
             })
             const album = await this.generateAlbum(metadata, game, user)
-            await this.gameToMusicRepository.save({
-                ...gameToMusic,
-                music: {
-                    ...gameToMusic.music,
-                    disk: metadata.common.disk?.no,
-                    track: metadata.common.track?.no,
-                },
-                ...(album && { album: album }),
-                ...(user && { updatedBy: user }),
+            await this.gameToMusicsRepository.updateMusicTrackInfo(gameToMusic.music.id, {
+                disk: metadata.common.disk?.no ?? null,
+                track: metadata.common.track?.no ?? null,
             })
+            if (album) {
+                await this.gameToMusicsRepository.update(gameToMusic.id, {
+                    albumId: album.id,
+                })
+            }
         }
     }
 }

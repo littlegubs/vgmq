@@ -5,15 +5,11 @@ import * as process from 'node:process'
 import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq'
 import { Inject, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { InjectRepository } from '@nestjs/typeorm'
 import { Job, Queue } from 'bullmq'
-import { Repository } from 'typeorm'
 
-import { GameToMusic } from '../games/entity/game-to-music.entity'
-import { MusicAccuracy } from '../games/entity/music-accuracy.entity'
+import { GameToMusicsRepository } from '../games/repositories/game-to-musics.repository'
 import { CLIPS_STORAGE, PRIVATE_STORAGE } from '../storage/storage.constants'
 import { StorageService } from '../storage/storage.interface'
-import { User } from '../users/user.entity'
 import { UsersService } from '../users/users.service'
 import { LobbyGateway } from './lobby.gateway'
 import {
@@ -38,8 +34,7 @@ export class LobbyProcessor extends WorkerHost {
     constructor(
         private readonly lobbyGateway: LobbyGateway,
         private readonly lobbyStateRepository: LobbyStateRepository,
-        @InjectRepository(MusicAccuracy)
-        private readonly musicAccuracyRepository: Repository<MusicAccuracy>,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         private readonly lobbyUserService: LobbyUserService,
         private readonly lobbyService: LobbyService,
@@ -620,12 +615,12 @@ export class LobbyProcessor extends WorkerHost {
                     currentLobbyMusic.gameId,
                 ))
 
-            await this.musicAccuracyRepository.save({
+            await this.gameToMusicsRepository.recordAccuracyAndRecompute({
+                gameToMusicId: currentLobbyMusic.gameToMusicId,
+                userId: lobbyUser.userId,
                 playedTheGame: Boolean(userPlayedTheGame),
                 correctAnswer: Boolean(lobbyUser.correctAnswer),
-                gameToMusic: { id: currentLobbyMusic.gameToMusicId } as GameToMusic,
                 hintMode: lobbyUser.hintMode,
-                user: { id: lobbyUser.userId } as User,
             })
         }
     }

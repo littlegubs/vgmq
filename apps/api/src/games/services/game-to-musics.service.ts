@@ -1,32 +1,28 @@
+import { Injectable } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { InjectRepository } from '@nestjs/typeorm'
 import { DateTime } from 'luxon'
-import { LessThan, Repository } from 'typeorm'
 
 import { DiscordService } from '../../discord/discord.service'
-import { GameToMusic } from '../entity/game-to-music.entity'
+import { GameToMusicsRepository } from '../repositories/game-to-musics.repository'
 
+@Injectable()
 export class GameToMusicsService {
     constructor(
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        private discordService: DiscordService,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
+        private readonly discordService: DiscordService,
     ) {}
 
     @Cron(CronExpression.EVERY_DAY_AT_6PM)
     async actuallyRemoveGameToMusics(): Promise<void> {
-        const gameToMusics = await this.gameToMusicRepository.find({
-            relations: { game: true },
-            where: {
-                deleted: true,
-                updatedAt: LessThan(DateTime.now().minus({ days: 30 }).toJSDate()),
-            },
-        })
+        const gameToMusics = await this.gameToMusicsRepository.findSoftDeletedOlderThan(
+            DateTime.now().minus({ days: 30 }).toJSDate(),
+        )
         for (const gameToMusic of gameToMusics) {
             try {
-                await this.gameToMusicRepository.remove(gameToMusic)
+                await this.gameToMusicsRepository.permanentlyDeleteGameToMusic(gameToMusic.id)
                 let content = `Permanently removed music after 30 days:\n`
-                content += `- **title**: ${gameToMusic.title ?? gameToMusic.music.title}\n`
-                content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.music.artist}\n\n`
+                content += `- **title**: ${gameToMusic.title ?? gameToMusic.musicTitle}\n`
+                content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.musicArtist}\n\n`
                 content += 'This action cannot be undone.'
                 void this.discordService.sendUpdateForGame({
                     game: gameToMusic.game,

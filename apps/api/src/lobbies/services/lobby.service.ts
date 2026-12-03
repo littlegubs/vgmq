@@ -1,15 +1,11 @@
 import { forwardRef, Inject, Injectable, InternalServerErrorException } from '@nestjs/common'
-import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
 
-import { Collection } from '../../games/entity/collection.entity'
-import { GameToMusic } from '../../games/entity/game-to-music.entity'
-import { Genre } from '../../games/entity/genre.entity'
-import { Theme } from '../../games/entity/theme.entity'
-import { User } from '../../users/user.entity'
+import { GameToMusicsRepository } from '../../games/repositories/game-to-musics.repository'
+import { TaxonomiesRepository } from '../../games/repositories/taxonomies.repository'
+import type { User } from '../../users/user.types'
 import { LobbyCreateDto } from '../dto/lobby-create.dto'
-import { LobbyGateway } from '../lobby.gateway'
 import { LobbyListGateway } from '../lobby-list.gateway'
+import { LobbyGateway } from '../lobby.gateway'
 import { generateLobbySessionId, PUBLIC_LOBBY_CODES } from '../redis/lobby-redis.keys'
 import { toLobbyDto, toLobbyListDto } from '../redis/lobby-redis.serializers'
 import {
@@ -32,12 +28,11 @@ export class LobbyService {
     constructor(
         private readonly lobbyStateRepository: LobbyStateRepository,
         private readonly lobbyListGateway: LobbyListGateway,
-        @InjectRepository(GameToMusic) private gameToMusicRepository: Repository<GameToMusic>,
-        @InjectRepository(Collection) private collectionRepository: Repository<Collection>,
-        @InjectRepository(Genre) private genreRepository: Repository<Genre>,
-        @InjectRepository(Theme) private themeRepository: Repository<Theme>,
-        @Inject(forwardRef(() => LobbyGateway)) private lobbyGateway: LobbyGateway,
-        @Inject(forwardRef(() => LobbyUserService)) private lobbyUserService: LobbyUserService,
+        private readonly gameToMusicsRepository: GameToMusicsRepository,
+        private readonly taxonomiesRepository: TaxonomiesRepository,
+        @Inject(forwardRef(() => LobbyGateway)) private readonly lobbyGateway: LobbyGateway,
+        @Inject(forwardRef(() => LobbyUserService))
+        private readonly lobbyUserService: LobbyUserService,
     ) {}
 
     async getLobbyListDtos(query = ''): Promise<LobbyListDto[]> {
@@ -237,9 +232,9 @@ export class LobbyService {
     ): Promise<RedisLobbyCollectionFilter[]> {
         return Promise.all(
             data.map(async (collectionFilter) => {
-                const collection = await this.collectionRepository.findOneBy({
-                    id: collectionFilter.id,
-                })
+                const collection = await this.taxonomiesRepository.findCollectionById(
+                    Number(collectionFilter.id),
+                )
                 if (collection === null) {
                     throw new Error('Collection not found')
                 }
@@ -261,9 +256,7 @@ export class LobbyService {
     ): Promise<RedisLobbyGenreFilter[]> {
         return Promise.all(
             data.map(async (genreFilter) => {
-                const genre = await this.genreRepository.findOneBy({
-                    id: genreFilter.id,
-                })
+                const genre = await this.taxonomiesRepository.findGenreById(Number(genreFilter.id))
                 if (genre === null) {
                     throw new Error('Genre not found')
                 }
@@ -285,9 +278,7 @@ export class LobbyService {
     ): Promise<RedisLobbyThemeFilter[]> {
         return Promise.all(
             data.map(async (themeFilter) => {
-                const theme = await this.themeRepository.findOneBy({
-                    id: themeFilter.id,
-                })
+                const theme = await this.taxonomiesRepository.findThemeById(Number(themeFilter.id))
                 if (theme === null) {
                     throw new Error('Theme not found')
                 }
@@ -323,26 +314,14 @@ export class LobbyService {
     async getMusicAccuracyRatio(lobby?: Pick<RedisLobby, 'guessTime'>): Promise<number> {
         const minDuration = lobby ? lobby.guessTime : 5
 
-        const counts: { totalCount: string; countWithAccuracy: string } | undefined =
-            await this.gameToMusicRepository
-                .createQueryBuilder('gameToMusic')
-                .leftJoin('gameToMusic.music', 'music')
-                .where('music.duration >= :duration', { duration: minDuration })
-                .select('COUNT(gameToMusic.id)', 'totalCount')
-                .addSelect(
-                    'COUNT(CASE WHEN gameToMusic.guessAccuracy IS NOT NULL THEN 1 END)',
-                    'countWithAccuracy',
-                )
-                .getRawOne()
+        const { totalCount, countWithAccuracy } =
+            await this.gameToMusicsRepository.getMusicAccuracyCounts(minDuration)
 
-        const countGameToMusic = parseInt(counts?.totalCount ?? '0', 10) || 0
-        const countGameToMusicWithAccuracy = parseInt(counts?.countWithAccuracy ?? '0', 10) || 0
-
-        if (countGameToMusic === 0) {
+        if (totalCount === 0) {
             return 0
         }
 
-        let gameToMusicAccuracyRatio = countGameToMusicWithAccuracy / countGameToMusic
+        let gameToMusicAccuracyRatio = countWithAccuracy / totalCount
         // force at least a 10% chance of contributing missing data
         if (gameToMusicAccuracyRatio > 0.9) gameToMusicAccuracyRatio = 0.9
 

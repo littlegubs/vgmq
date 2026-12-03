@@ -1,20 +1,20 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq'
-import { InjectRepository } from '@nestjs/typeorm'
-import { Job } from 'bullmq'
-import { Repository } from 'typeorm'
-
-import { Game } from './entity/game.entity'
-import { IgdbHttpService } from './http/igdb.http.service'
-import { IgdbGame } from './igdb.type'
-import { IgdbService } from './services/igdb.service'
 import { Logger } from '@nestjs/common'
+import { Job } from 'bullmq'
+
+import { IgdbHttpService } from './http/igdb.http.service'
+import type { IgdbGame } from './igdb.type'
+import { GamesRepository } from './repositories/games.repository'
+import { GamesService } from './services/games.service'
+import { IgdbService } from './services/igdb.service'
 
 @Processor('igdbWebhook')
 export class IgdbWebhookProcessor extends WorkerHost {
     constructor(
-        private igdbService: IgdbService,
-        @InjectRepository(Game) private gamesRepository: Repository<Game>,
-        private igdbHttpService: IgdbHttpService,
+        private readonly igdbService: IgdbService,
+        private readonly gamesService: GamesService,
+        private readonly gamesRepository: GamesRepository,
+        private readonly igdbHttpService: IgdbHttpService,
     ) {
         super()
     }
@@ -34,12 +34,7 @@ export class IgdbWebhookProcessor extends WorkerHost {
     async gameUpdate(job: Job<IgdbGame>): Promise<void> {
         try {
             this.logger.debug(`WEBHOOK: update game ${job.id}`)
-            const game = await this.gamesRepository.findOne({
-                where: {
-                    igdbId: job.data.id,
-                    enabled: true,
-                },
-            })
+            const game = await this.gamesRepository.findByIgdbId(job.data.id, { enabledOnly: true })
             if (game !== null) {
                 const [igdbGame] = await this.igdbHttpService.getDataFromUrl(job.data.url)
 
@@ -54,19 +49,11 @@ export class IgdbWebhookProcessor extends WorkerHost {
     async gameRemove(job: Job<IgdbGame>): Promise<void> {
         try {
             this.logger.debug(`WEBHOOK: remove game ${job.id}`)
-            // get a game without music, so we don't delete a game with musics
-            const game = await this.gamesRepository
-                .createQueryBuilder('game')
-                .leftJoin('game.musics', 'music')
-                .andWhere('music.id IS NULL')
-                .andWhere('game.igdbId = :igdbId', { igdbId: job.data.id })
-                .getOne()
-
-            if (game === null) {
+            const deleted = await this.gamesRepository.deleteGameIfNoMusicsByIgdbId(job.data.id)
+            if (deleted === null) {
                 return
             }
-            await this.gamesRepository.remove(game)
-            return
+            await this.gamesService.invalidateSearchIndexCache()
         } catch (error) {
             this.logger.error(`WEBHOOK: An error occurred while deleting game ${job.id}`, error)
         }

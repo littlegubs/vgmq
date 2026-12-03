@@ -1,5 +1,3 @@
-import { GameAlbum } from '../entity/game-album.entity'
-
 export class GameToMusicEditDto {
     title: string
 
@@ -9,5 +7,5 @@ export class GameToMusicEditDto {
 
     disk: number
 
-    album: GameAlbum | null
+    album: { id: number } | null
 }
