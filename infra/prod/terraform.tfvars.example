@@ -1,0 +1,50 @@
+project_id         = "your-gcp-project-id"
+assets_bucket_name = "your-assets-bucket"
+
+# Copy live bucket attributes from ../bootstrap/inspect-existing.sh
+assets_bucket_location       = "EU"
+assets_bucket_storage_class  = "STANDARD"
+assets_bucket_uniform_access = true
+assets_bucket_versioning     = false
+
+# Front & API public coordinates (no trailing slash)
+client_url        = "https://videogamemusicquiz.com"
+cors_allow_origin = "^https://videogamemusicquiz\\.com$"
+api_public_url    = "" # Set after first apply (or custom domain) to enable OAuth callback & Cloud Scheduler
+
+# AWS S3 + CloudFront (album covers & clips)
+public_s3_bucket  = ""
+public_s3_region  = "eu-west-3"
+clips_s3_bucket   = ""
+clips_s3_region   = "eu-west-3"
+clips_s3_endpoint = ""
+clips_cdn_url     = ""
+
+# Non-secret OAuth / Discord IDs
+google_client_id           = ""
+twitch_client_id           = ""
+patreon_client_id          = ""
+patreon_tier_1_id          = ""
+patreon_tier_2_id          = ""
+patreon_tier_1_free_access = ""
+discord_mods_channel_id    = ""
+discord_gubs_id            = ""
+
+# External Secret Manager secrets already populated via `gcloud secrets versions add`
+enabled_external_secrets = [
+  # "PATREON_CLIENT_SECRET",
+  # "MAILER_DSN",
+  # "PUBLIC_S3_ID",
+  # "PUBLIC_S3_SECRET",
+  # "CLIPS_S3_ID",
+  # "CLIPS_S3_SECRET",
+]
+
+# Personal alert emails (kept local / in CI secret or tfvars, never committed)
+alert_emails = []
+
+# GitHub OIDC (find repository_id via: gh api repos/littlegubs/vgmq --jq '.id')
+manage_github_oidc   = false
+github_repository    = "littlegubs/vgmq"
+github_repository_id = ""
+github_environment   = "prod"

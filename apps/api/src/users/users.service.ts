@@ -3,7 +3,6 @@ import { randomBytes } from 'crypto'
 import { MailerService } from '@nestjs-modules/mailer'
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { Cron, CronExpression } from '@nestjs/schedule'
 import { DateTime } from 'luxon'
 
 import { AuthRegisterDto } from '../auth/dto/auth-register.dto'
@@ -99,7 +98,6 @@ export class UsersService {
     /**
      * Verify every 15 days if the user is still premium
      */
-    @Cron(CronExpression.EVERY_DAY_AT_6PM)
     async cronUserPremium(): Promise<void> {
         const users = await this.usersRepository.findDueForPremiumRefresh(
             DateTime.now().minus({ days: 15 }).toJSDate(),

@@ -71,6 +71,22 @@ export class S3StorageService implements StorageService {
         )
     }
 
+    async getSignedUploadUrl(filePath: string, contentType: string): Promise<string> {
+        this.logger.log({
+            msg: `getting signed upload url for ${filePath}`,
+            from: 'getSignedUploadUrl',
+        })
+        return getSignedUrl(
+            this.client,
+            new PutObjectCommand({
+                Bucket: this.bucketName,
+                Key: filePath,
+                ContentType: contentType,
+            }),
+            { expiresIn: 900 },
+        )
+    }
+
     async deleteObject(filePath: string): Promise<void> {
         await this.client.send(
             new DeleteObjectCommand({
@@ -82,8 +98,8 @@ export class S3StorageService implements StorageService {
 
     private async streamToBuffer(stream: Readable): Promise<Buffer> {
         return new Promise((resolve, reject) => {
-            const chunks: any[] = []
-            stream.on('data', (chunk: any) => {
+            const chunks: Uint8Array[] = []
+            stream.on('data', (chunk: Uint8Array) => {
                 chunks.push(chunk)
             })
             stream.on('error', reject)

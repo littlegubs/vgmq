@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common'
-import { Cron, CronExpression } from '@nestjs/schedule'
 import { DateTime } from 'luxon'
 
 import { DiscordService } from '../../discord/discord.service'
@@ -114,7 +113,6 @@ export class GameToMusicsService {
         }
     }
 
-    @Cron(CronExpression.EVERY_DAY_AT_6PM)
     async actuallyRemoveGameToMusics(): Promise<void> {
         const gameToMusics = await this.gameToMusicsRepository.findSoftDeletedOlderThan(
             DateTime.now().minus({ days: 30 }).toJSDate(),

@@ -4,7 +4,6 @@ import { join } from 'path'
 import { BullModule } from '@nestjs/bullmq'
 import { Logger, Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
-import { ScheduleModule } from '@nestjs/schedule'
 import { ServeStaticModule } from '@nestjs/serve-static'
 import { DatabaseModule } from '@vgmq/db'
 import { createNodeRedisClient } from 'bullmq'
@@ -113,7 +112,6 @@ import { UsersModule } from './users/users.module'
             rootPath: join(process.cwd(), 'upload/public'),
             serveRoot: '/public',
         }),
-        ScheduleModule.forRoot(),
         StorageModule,
         UsersModule,
         AuthModule,

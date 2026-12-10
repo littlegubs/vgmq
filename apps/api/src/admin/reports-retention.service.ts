@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common'
-import { Cron, CronExpression } from '@nestjs/schedule'
 
 import { LobbyReportsRepository } from '../lobbies/lobby-reports.repository'
 
@@ -11,7 +10,6 @@ export class ReportsRetentionService {
 
     constructor(private readonly lobbyReportsRepository: LobbyReportsRepository) {}
 
-    @Cron(CronExpression.EVERY_DAY_AT_3AM)
     async purgeExpiredReportMessages(): Promise<void> {
         const cutoff = new Date(Date.now() - RETENTION_MS)
         const affected = await this.lobbyReportsRepository.purgeExpiredHandledMessages(cutoff)

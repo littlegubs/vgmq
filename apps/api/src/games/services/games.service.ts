@@ -1,8 +1,8 @@
 import { spawn } from 'child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import * as path from 'path'
 
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { extension } from 'mime-types'
 import type { IAudioMetadata } from 'music-metadata'
@@ -15,6 +15,7 @@ import { PRIVATE_STORAGE, PUBLIC_STORAGE } from '../../storage/storage.constants
 import { StorageService } from '../../storage/storage.interface'
 import type { User } from '../../users/user.types'
 import { GameSearchSortBy } from '../dto/games-search.dto'
+import type { MusicUploadFileDto } from '../dto/music-upload.dto'
 import type {
     Game,
     GameAlbum,
@@ -41,6 +42,26 @@ import {
 
 export const SEARCH_INDEX_CACHE_KEY = 'games:search-index:v1'
 export const SEARCH_INDEX_CACHE_TTL_SECONDS = 300
+const MUSIC_UPLOAD_SESSION_TTL_SECONDS = 3600
+
+interface MusicUploadSession {
+    slug: string
+    userId: number
+    files: Array<{
+        path: string
+        originalFilename: string
+        mimeType: string
+        size: number
+    }>
+}
+
+export type CreateMusicUploadSessionResult =
+    | { directUpload: false }
+    | {
+          directUpload: true
+          uploadId: string
+          uploads: Array<{ path: string; url: string; contentType: string }>
+      }
 
 const compareCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -175,6 +196,81 @@ export class GamesService {
         return this.getGameWithMusics(slug)
     }
 
+    async createMusicUploadSession(
+        game: Pick<Game, 'slug'>,
+        files: MusicUploadFileDto[],
+        user: Pick<User, 'id'>,
+    ): Promise<CreateMusicUploadSessionResult> {
+        if (!this.privateStorageService.getSignedUploadUrl) {
+            return { directUpload: false }
+        }
+
+        const uploadId = randomUUID()
+        const sessionFiles: MusicUploadSession['files'] = []
+        const uploads: Array<{ path: string; url: string; contentType: string }> = []
+
+        for (const file of files) {
+            const filePath = `${game.slug}/${randomBytes(5).toString('hex')}.mp3`
+            const url = await this.privateStorageService.getSignedUploadUrl(filePath, file.mimeType)
+            sessionFiles.push({
+                path: filePath,
+                originalFilename: file.originalFilename,
+                mimeType: file.mimeType,
+                size: file.size,
+            })
+            uploads.push({ path: filePath, url, contentType: file.mimeType })
+        }
+
+        const session: MusicUploadSession = {
+            slug: game.slug,
+            userId: user.id,
+            files: sessionFiles,
+        }
+        await this.redisClient.set(`music-upload:${uploadId}`, JSON.stringify(session), {
+            EX: MUSIC_UPLOAD_SESSION_TTL_SECONDS,
+        })
+
+        return { directUpload: true, uploadId, uploads }
+    }
+
+    async finalizeMusicUploadSession(
+        game: Pick<Game, 'id' | 'name' | 'slug'>,
+        uploadId: string,
+        user: User,
+    ): Promise<void> {
+        const raw = await this.redisClient.getDel(`music-upload:${uploadId}`)
+        if (!raw) {
+            throw new BadRequestException('Upload session expired or invalid')
+        }
+        const session = JSON.parse(raw) as MusicUploadSession
+        if (session.slug !== game.slug || session.userId !== user.id) {
+            throw new BadRequestException('Upload session expired or invalid')
+        }
+
+        const addedMusics: Array<{ title: string; artist: string | null }> = []
+        const mm = await import('music-metadata')
+        for (const file of session.files) {
+            const buffer = await this.privateStorageService.getObject(file.path)
+            if (buffer.length === 0) {
+                throw new BadRequestException(`Uploaded file ${file.originalFilename} is empty`)
+            }
+            const added = await this.processAndRegisterMusicFile(
+                game,
+                buffer,
+                {
+                    path: file.path,
+                    originalFilename: file.originalFilename,
+                    mimeType: file.mimeType,
+                    size: buffer.length,
+                },
+                user,
+                mm,
+            )
+            addedMusics.push(added)
+        }
+        this.notifyAddedMusics(game, addedMusics, user)
+    }
+
     async uploadMusics(
         game: Pick<Game, 'id' | 'name' | 'slug'>,
         files: Array<Express.Multer.File>,
@@ -183,43 +279,73 @@ export class GamesService {
         const addedMusics: Array<{ title: string; artist: string | null }> = []
         const mm = await import('music-metadata')
         for (const file of files) {
-            const metadata = await mm.parseBuffer(file.buffer, file.mimetype, {
-                duration: true,
-                skipPostHeaders: true,
-            })
-
-            const exactDuration = await this.getExactMusicDuration(file.buffer).catch((err) => {
-                console.warn('ffprobe failed, falling back to metadata guess', err)
-                return metadata.format.duration ?? 0
-            })
             const filePath = `${game.slug}/${Math.random().toString(36).slice(2, 9)}${path.extname(
                 file.originalname,
             )}`
             await this.privateStorageService.putObject(filePath, file.buffer)
-            const album = await this.generateAlbum(metadata, game, user)
-            const title = metadata.common.title ?? file.originalname
-            const artist = metadata.common.artist ?? 'unknown artist'
-            const disk = metadata.common.disk?.no ?? null
-            const track = metadata.common.track?.no ?? null
-
-            const created = await this.gameToMusicsRepository.createWithMusicAndFile({
-                gameId: game.id,
-                addedById: user.id,
-                albumId: album?.id ?? null,
-                title,
-                artist,
-                disk,
-                track,
-                duration: exactDuration,
-                file: {
+            const added = await this.processAndRegisterMusicFile(
+                game,
+                file.buffer,
+                {
                     path: filePath,
                     originalFilename: file.originalname,
                     mimeType: file.mimetype,
                     size: file.size,
                 },
-            })
-            addedMusics.push({ title: created.title, artist: created.artist })
+                user,
+                mm,
+            )
+            addedMusics.push(added)
         }
+        this.notifyAddedMusics(game, addedMusics, user)
+    }
+
+    private async processAndRegisterMusicFile(
+        game: Pick<Game, 'id' | 'name' | 'slug'>,
+        buffer: Buffer,
+        file: { path: string; originalFilename: string; mimeType: string; size: number },
+        user: User,
+        mm: typeof import('music-metadata'),
+    ): Promise<{ title: string; artist: string | null }> {
+        const metadata = await mm.parseBuffer(buffer, file.mimeType, {
+            duration: true,
+            skipPostHeaders: true,
+        })
+
+        const exactDuration = await this.getExactMusicDuration(buffer).catch((err) => {
+            console.warn('ffprobe failed, falling back to metadata guess', err)
+            return metadata.format.duration ?? 0
+        })
+        const album = await this.generateAlbum(metadata, game, user)
+        const title = metadata.common.title ?? file.originalFilename
+        const artist = metadata.common.artist ?? 'unknown artist'
+        const disk = metadata.common.disk?.no ?? null
+        const track = metadata.common.track?.no ?? null
+
+        const created = await this.gameToMusicsRepository.createWithMusicAndFile({
+            gameId: game.id,
+            addedById: user.id,
+            albumId: album?.id ?? null,
+            title,
+            artist,
+            disk,
+            track,
+            duration: exactDuration,
+            file: {
+                path: file.path,
+                originalFilename: file.originalFilename,
+                mimeType: file.mimeType,
+                size: file.size,
+            },
+        })
+        return { title: created.title, artist: created.artist }
+    }
+
+    private notifyAddedMusics(
+        game: Pick<Game, 'id' | 'name' | 'slug'>,
+        addedMusics: Array<{ title: string; artist: string | null }>,
+        user: User,
+    ): void {
         try {
             let content = 'New musics added:\n'
             for (const music of addedMusics) {

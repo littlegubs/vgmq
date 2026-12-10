@@ -1,6 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq'
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
-import { Cron, CronExpression } from '@nestjs/schedule'
 import { Queue } from 'bullmq'
 import dayjs from 'dayjs'
 
@@ -140,7 +139,6 @@ export class LobbyUserService {
         await this.lobbyService.broadcastLobbyList()
     }
 
-    @Cron(CronExpression.EVERY_HOUR)
     async checkIfUserIsAFK(): Promise<void> {
         const cutoff = dayjs().subtract(90, 'minute')
         const lobbies = await this.lobbyStateRepository.getAllLobbies()

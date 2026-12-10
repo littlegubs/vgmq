@@ -1,0 +1,109 @@
+#cloud-config
+#
+# Boots Redis in a container on Container-Optimized OS.
+# Password is read from Secret Manager at boot rather than instance metadata.
+
+write_files:
+  - path: /etc/redis-prepare.sh
+    permissions: "0700"
+    owner: root
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      DEVICE="/dev/disk/by-id/google-${disk_device_name}"
+      MOUNT="/mnt/disks/redis"
+
+      mkdir -p "$MOUNT"
+      if ! blkid "$DEVICE" >/dev/null 2>&1; then
+        mkfs.ext4 -m 0 -E lazy_itable_init=0,lazy_journal_init=0,discard "$DEVICE"
+      fi
+      mountpoint -q "$MOUNT" || mount -o discard,defaults "$DEVICE" "$MOUNT"
+      chown 999:999 "$MOUNT"
+
+      iptables -C INPUT -p tcp -s ${subnet_cidr} --dport 6379 -j ACCEPT 2>/dev/null ||
+        iptables -A INPUT -p tcp -s ${subnet_cidr} --dport 6379 -j ACCEPT
+
+      TOKEN="$(curl -sf -H 'Metadata-Flavor: Google' \
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' \
+        | grep -o '"access_token":"[^"]*' | cut -d'"' -f4)"
+
+      PAYLOAD="$(curl -sf -H "Authorization: Bearer $TOKEN" \
+        'https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${redis_password_secret}/versions/latest:access')"
+
+      PASSWORD="$(printf '%s' "$PAYLOAD" \
+        | grep -o '"data": *"[^"]*' | sed 's/.*"//' | base64 -d)"
+
+      if [ -z "$PASSWORD" ]; then
+        echo "could not read the redis password from Secret Manager" >&2
+        exit 1
+      fi
+
+      mkdir -p /etc/redis
+      umask 133
+      cat > /etc/redis/redis.conf <<EOF
+      # Generated at boot by /etc/redis-prepare.sh
+      bind 0.0.0.0
+      port 6379
+      requirepass $PASSWORD
+      dir /data
+      appendonly yes
+      appendfsync everysec
+      save 900 1
+      save 300 10
+      save 60 10000
+      maxmemory ${redis_maxmemory_mb}mb
+      maxmemory-policy noeviction
+      tcp-keepalive 300
+      timeout 0
+      EOF
+
+  - path: /etc/systemd/system/redis-prepare.service
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=Mount the Redis data disk and render redis.conf
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/etc/redis-prepare.sh
+      Restart=on-failure
+      RestartSec=10
+
+  - path: /etc/systemd/system/redis.service
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=Redis
+      After=redis-prepare.service docker.service
+      Requires=redis-prepare.service docker.service
+
+      [Service]
+      Restart=always
+      RestartSec=5
+      StateDirectory=redis-docker
+      Environment=HOME=/var/lib/redis-docker
+
+      ExecStartPre=-/usr/bin/docker rm -f redis
+      ExecStartPre=/usr/bin/docker-credential-gcr configure-docker --registries=${artifact_registry_host}
+      ExecStartPre=/usr/bin/docker pull ${redis_image}
+      ExecStart=/usr/bin/docker run --rm --name redis \
+        --network host \
+        --log-driver gcplogs \
+        -v /mnt/disks/redis:/data \
+        -v /etc/redis/redis.conf:/etc/redis/redis.conf:ro \
+        ${redis_image} redis-server /etc/redis/redis.conf
+      ExecStop=/usr/bin/docker stop --time 30 redis
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable --now redis-prepare.service
+  - systemctl enable --now redis.service

@@ -3,4 +3,5 @@ export abstract class StorageService {
     abstract getObject(filePath: string): Promise<Buffer>
     abstract deleteObject(filePath: string): Promise<void>
     abstract getPublicUrl(filePath: string): Promise<string>
+    getSignedUploadUrl?(filePath: string, contentType: string): Promise<string>
 }
