@@ -12,14 +12,14 @@ import { FilesRepository } from '../../files/files.repository'
 import { StorageService } from '../../storage/storage.interface'
 import { hashPassword, validatePassword } from '../../users/user-password.util'
 import { normalizeRoles } from '../../users/users.repository'
-import { GameToMusicType } from '../game.types'
+import { GameToMusicType, type GameDetail } from '../game.types'
 import { IGDB_ACCESS_TOKEN_REDIS_KEY, IgdbHttpService } from '../http/igdb.http.service'
 import { GamesService } from '../services/games.service'
 import { AlternativeNamesRepository } from './alternative-names.repository'
 import { GameAlbumsRepository } from './game-albums.repository'
 import { GameToMusicsRepository } from './game-to-musics.repository'
 import { GamesRepository } from './games.repository'
-import { TaxonomiesRepository } from './taxonomies.repository'
+import type { TaxonomiesRepository } from './taxonomies.repository'
 
 describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
     describe('User password helpers & Postgres roles array normalization', () => {
@@ -46,6 +46,7 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
     describe('Subscriber parity for search-index cache invalidation', () => {
         it('GamesService.toggle delegates to GamesRepository.toggleEnabled and invalidates search index cache', async () => {
             const toggledGame = { id: 42, slug: 'chrono-trigger', enabled: false }
+            const gameDetail = { id: 42, slug: 'chrono-trigger', enabled: false } as GameDetail
             const gamesRepository = {
                 toggleEnabled: vi.fn().mockResolvedValue(toggledGame),
             } as unknown as GamesRepository
@@ -66,11 +67,15 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
                 {} as ConfigService,
                 redisClient,
             )
+            const getGameWithMusicsSpy = vi
+                .spyOn(service, 'getGameWithMusics')
+                .mockResolvedValue(gameDetail)
 
             const result = await service.toggle('chrono-trigger')
-            expect(result).toBe(toggledGame)
+            expect(result).toBe(gameDetail)
             expect(gamesRepository.toggleEnabled).toHaveBeenCalledWith('chrono-trigger')
             expect(redisClient.del).toHaveBeenCalledTimes(1)
+            expect(getGameWithMusicsSpy).toHaveBeenCalledWith('chrono-trigger')
 
             vi.mocked(gamesRepository.toggleEnabled).mockResolvedValueOnce(null)
             await expect(service.toggle('missing')).rejects.toThrow(NotFoundException)
@@ -104,7 +109,7 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
                     execute: vi.fn().mockResolvedValue(undefined),
                 }),
             })
-            let aggregateStats = { total_answers: 9, correct_answers: 7 }
+            let aggregateStats = { totalAnswers: 9, correctAnswers: 7 }
 
             const makeTrx = () => ({
                 insertInto: vi.fn().mockReturnValue({
@@ -131,11 +136,7 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
                 }),
             } as unknown as Kysely<Database>
 
-            const repo = new GameToMusicsRepository(
-                db,
-                {} as FilesRepository,
-                {} as TaxonomiesRepository,
-            )
+            const repo = new GameToMusicsRepository(db, {} as FilesRepository)
 
             await repo.recordAccuracyAndRecompute({
                 gameToMusicId: 55,
@@ -146,7 +147,7 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
             })
             expect(updateSetMock).not.toHaveBeenCalled()
 
-            aggregateStats = { total_answers: 12, correct_answers: 7 }
+            aggregateStats = { totalAnswers: 12, correctAnswers: 7 }
             await repo.recordAccuracyAndRecompute({
                 gameToMusicId: 55,
                 userId: 2,
@@ -237,7 +238,7 @@ describe('Phase 4.3 Kysely Migration & Subscriber Parity', () => {
                 deleteStorageObject,
             } as unknown as FilesRepository
 
-            const repo = new GameToMusicsRepository(db, filesRepo, {} as TaxonomiesRepository)
+            const repo = new GameToMusicsRepository(db, filesRepo)
 
             await repo.permanentlyDeleteGameToMusic(100)
             expect(promoteSetMock).toHaveBeenCalledWith(

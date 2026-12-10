@@ -2,11 +2,12 @@ import type { LobbyReportMessage } from '@vgmq/db'
 
 export type { LobbyReportMessage } from '@vgmq/db'
 
-export enum ReportStatus {
-    Pending = 'pending',
-    Banned = 'banned',
-    Denied = 'denied',
-}
+export const ReportStatus = {
+    Pending: 'pending',
+    Banned: 'banned',
+    Denied: 'denied',
+} as const
+export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus]
 
 export interface LobbyReport {
     id: number

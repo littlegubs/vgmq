@@ -8,7 +8,7 @@ import { DateTime } from 'luxon'
 import { Vibrant } from 'node-vibrant/node'
 
 import type { User } from '../../users/user.types'
-import type { Game, ImportedGameTree } from '../game.types'
+import type { GameRow, ImportedGameTree } from '../game.types'
 import { IgdbHttpService } from '../http/igdb.http.service'
 import type { IgdbGame } from '../igdb.type'
 import { GamesRepository } from '../repositories/games.repository'
@@ -105,7 +105,7 @@ export class IgdbService {
     }
 
     private async getCover(
-        oldGame: Game | null,
+        oldGame: GameRow | null,
         igdbCover?: {
             id: number
             image_id: string
@@ -123,14 +123,14 @@ export class IgdbService {
         }
 
         if (
-            oldGame?.cover &&
-            oldGame.cover.imageId === igdbCover.image_id &&
-            oldGame.cover.colorPalette !== null
+            oldGame &&
+            oldGame.coverImageId === igdbCover.image_id &&
+            (oldGame.coverBackgroundColorHex !== null || oldGame.coverColorHex !== null)
         ) {
             return {
                 imageId: igdbCover.image_id,
-                backgroundColorHex: oldGame.cover.colorPalette.backgroundColorHex,
-                colorHex: oldGame.cover.colorPalette.colorHex,
+                backgroundColorHex: oldGame.coverBackgroundColorHex,
+                colorHex: oldGame.coverColorHex,
             }
         }
 

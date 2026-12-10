@@ -29,11 +29,8 @@ export class OauthController {
         @Query('code') code: string,
     ): Promise<{ userFullName: string }> {
         const user = request.user as User
-        const { fullName, entity } = await this.patreonService.linkUserToPatreon(code, user)
-        const premium = await this.usersService.isUserPremium({
-            ...user,
-            patreonAccount: entity,
-        })
+        const { fullName } = await this.patreonService.linkUserToPatreon(code, user)
+        const premium = await this.usersService.isUserPremium(user)
         await this.usersRepository.update(user.id, {
             premium,
             premiumCachedAt: new Date(),
@@ -49,13 +46,7 @@ export class OauthController {
         if (oauthPatreon === null) {
             throw new NotFoundException()
         }
-        const premium = await this.usersService.isUserPremium(
-            {
-                ...user,
-                patreonAccount: oauthPatreon,
-            },
-            true,
-        )
+        const premium = await this.usersService.isUserPremium(user, true)
         await this.usersRepository.update(user.id, {
             premium,
             premiumCachedAt: new Date(),

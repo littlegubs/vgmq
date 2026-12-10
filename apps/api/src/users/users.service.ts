@@ -68,9 +68,7 @@ export class UsersService {
     }
 
     async isUserPremium(user: User, refreshData = false): Promise<boolean> {
-        let oauthPatreon = user.patreonAccount
-            ? await this.oauthPatreonRepository.findById(user.patreonAccount.id)
-            : null
+        let oauthPatreon = await this.oauthPatreonRepository.findByUserId(user.id)
         if (oauthPatreon && refreshData) {
             const { access_token, refresh_token } = await this.patreonService.refreshAccessToken(
                 oauthPatreon.refreshToken,

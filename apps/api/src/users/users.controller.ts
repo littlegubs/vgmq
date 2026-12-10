@@ -16,6 +16,7 @@ import { DateTime } from 'luxon'
 
 import { AuthService } from '../auth/auth.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { OauthPatreonRepository } from '../oauth/oauth-patreon.repository'
 import { UsersUpdatePasswordDto } from './dto/users-update-password.dto'
 import { UsersUpdateUsernameDto } from './dto/users-update-username.dto'
 import { validatePassword } from './user-password.util'
@@ -31,17 +32,19 @@ export class UsersController {
         private readonly usersRepository: UsersRepository,
         private readonly usersService: UsersService,
         private readonly authService: AuthService,
+        private readonly oauthPatreonRepository: OauthPatreonRepository,
     ) {}
 
     @Get('current')
-    getCurrent(@Req() request: Request): {
+    async getCurrent(@Req() request: Request): Promise<{
         createdAt: Date
         email: string
         username: string
         patreonAccount: Record<string, never> | undefined
         entitledTiers: string[]
-    } {
-        const { createdAt, email, username, patreonAccount } = request.user as User
+    }> {
+        const { id, createdAt, email, username } = request.user as User
+        const patreonAccount = await this.oauthPatreonRepository.findByUserId(id)
 
         const entitledTiers: string[] = []
         if (patreonAccount) {

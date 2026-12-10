@@ -7,28 +7,27 @@ import type { AlternativeName } from '../game.types'
 
 type DbExecutor = Kysely<Database> | Transaction<Database>
 
+const ALTERNATIVE_NAME_COLUMNS = [
+    'id',
+    'igdb_id as igdbId',
+    'name',
+    'enabled',
+    'game_id as gameId',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
+
 @Injectable()
 export class AlternativeNamesRepository {
     constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
-    private mapRow(row: {
-        id: number
-        igdb_id: number | null
-        name: string
-        enabled: boolean
-        game_id: number
-        created_at: Date
-        updated_at: Date
-    }): AlternativeName {
-        return {
-            id: row.id,
-            igdbId: row.igdb_id,
-            name: row.name,
-            enabled: row.enabled,
-            gameId: row.game_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }
+    async findByGameId(gameId: number): Promise<AlternativeName[]> {
+        return this.db
+            .selectFrom('game_alternative_names')
+            .select(ALTERNATIVE_NAME_COLUMNS)
+            .where('game_id', '=', gameId)
+            .orderBy('id', 'asc')
+            .execute()
     }
 
     async findEnabledNamesOfEnabledGames(): Promise<string[]> {
@@ -56,17 +55,15 @@ export class AlternativeNamesRepository {
             return null
         }
 
-        const updated = await this.db
+        return this.db
             .updateTable('game_alternative_names')
             .set({
                 enabled: !existing.enabled,
                 updated_at: new Date(),
             })
             .where('id', '=', id)
-            .returningAll()
+            .returning(ALTERNATIVE_NAME_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        return this.mapRow(updated)
     }
 
     async disableByGameId(gameId: number, trx?: DbExecutor): Promise<boolean> {

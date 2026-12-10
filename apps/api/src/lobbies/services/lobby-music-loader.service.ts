@@ -6,8 +6,10 @@ import { Queue } from 'bullmq'
 import { sql, type Kysely, type SelectQueryBuilder } from 'kysely'
 import { Duration } from 'luxon'
 
-import { GameToMusicType, type GameSummary, type GameToMusic } from '../../games/game.types'
+import { GameToMusicType, type GameSummary, type Platform } from '../../games/game.types'
 import { GameToMusicsRepository } from '../../games/repositories/game-to-musics.repository'
+import { TaxonomiesRepository } from '../../games/repositories/taxonomies.repository'
+import { buildCover } from '../../games/services/game-response.helpers'
 import { LobbyGateway } from '../lobby.gateway'
 import {
     LobbyDifficulties,
@@ -25,6 +27,16 @@ import { LobbyService } from './lobby.service'
 const MAX_INFINITE_LOAD_RETRIES = 10
 
 type NamedTaxonomyRef = { id: number; name: string }
+type TrackFullRow = NonNullable<Awaited<ReturnType<GameToMusicsRepository['findByIdFull']>>>
+type AnswerFamilyRow = Awaited<
+    ReturnType<GameToMusicsRepository['findAnswerFamilyByRootId']>
+>[number]
+
+interface RoundTrackData {
+    track: TrackFullRow
+    platforms: Platform[]
+    answerFamily: AnswerFamilyRow[]
+}
 
 @Injectable()
 export class LobbyMusicLoaderService {
@@ -35,6 +47,7 @@ export class LobbyMusicLoaderService {
         @Inject(forwardRef(() => LobbyGateway)) private readonly lobbyGateway: LobbyGateway,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         @Inject(forwardRef(() => LobbyService)) private readonly lobbyService: LobbyService,
+        private readonly taxonomiesRepository: TaxonomiesRepository,
     ) {}
 
     /**
@@ -106,18 +119,16 @@ export class LobbyMusicLoaderService {
         const gtmResult = await this.pickIdByDifficulty(gtmQuery, lobby, contributeMissingData)
         contributeMissingData = gtmResult.contributeMissingData
         const gameToMusicId = gtmResult.id
-        const gameToMusic =
-            gameToMusicId === null
-                ? null
-                : await this.gameToMusicsRepository.findByIdHydrated(gameToMusicId)
+        const roundTrackData =
+            gameToMusicId === null ? null : await this.loadRoundTrackData(gameToMusicId)
 
-        if (gameToMusic === null) {
+        if (roundTrackData === null) {
             return this.loadMusic(lobby, position, attempt + 1)
         }
 
         const redisMusic = await this.buildRedisLobbyMusic({
             lobby,
-            gameToMusic,
+            roundTrackData,
             position,
             contributeMissingData,
         })
@@ -373,12 +384,10 @@ export class LobbyMusicLoaderService {
                     )
                     contributeMissingData = gtmResult.contributeMissingData
                     const gameToMusicId = gtmResult.id
-                    const gameToMusic =
-                        gameToMusicId === null
-                            ? null
-                            : await this.gameToMusicsRepository.findByIdHydrated(gameToMusicId)
+                    const roundTrackData =
+                        gameToMusicId === null ? null : await this.loadRoundTrackData(gameToMusicId)
 
-                    if (!gameToMusic) {
+                    if (!roundTrackData) {
                         excludedGameIds = [...excludedGameIds, selectedGameId]
                         continue
                     }
@@ -467,7 +476,7 @@ export class LobbyMusicLoaderService {
                     position += 1
                     const redisMusic = await this.buildRedisLobbyMusic({
                         lobby,
-                        gameToMusic,
+                        roundTrackData,
                         position,
                         contributeMissingData,
                         userIds: userId === 'unplayed' ? undefined : userIds,
@@ -475,7 +484,7 @@ export class LobbyMusicLoaderService {
                     })
                     lobbyMusics.push(redisMusic)
                     userIdsRandom.splice(i, 1, undefined)
-                    await this.gameToMusicsRepository.incrementPlayNumber(gameToMusic.id)
+                    await this.gameToMusicsRepository.incrementPlayNumber(roundTrackData.track.id)
                     loadedMusic += 1
                     this.lobbyGateway.sendLobbyLoadProgress(
                         lobby.code,
@@ -533,46 +542,76 @@ export class LobbyMusicLoaderService {
         })
     }
 
+    private async loadRoundTrackData(gameToMusicId: number): Promise<RoundTrackData | null> {
+        const track = await this.gameToMusicsRepository.findByIdFull(gameToMusicId)
+        if (!track) {
+            return null
+        }
+
+        const familyRootId =
+            track.type === GameToMusicType.Original ? track.id : track.originalGameToMusicId
+        const [platformsMap, answerFamily] = await Promise.all([
+            this.taxonomiesRepository.findPlatformsByGameIds([track.gameId]),
+            familyRootId !== null
+                ? this.gameToMusicsRepository.findAnswerFamilyByRootId(familyRootId)
+                : Promise.resolve([]),
+        ])
+
+        return {
+            track,
+            platforms: platformsMap.get(track.gameId) ?? [],
+            answerFamily,
+        }
+    }
+
     private async buildRedisLobbyMusic(params: {
         lobby: RedisLobby
-        gameToMusic: GameToMusic
+        roundTrackData: RoundTrackData
         position: number
         contributeMissingData: boolean
         userIds?: number[]
         previousGameIds?: number[]
     }): Promise<RedisLobbyMusic> {
-        const { lobby, gameToMusic, position, contributeMissingData, userIds, previousGameIds } =
+        const { lobby, roundTrackData, position, contributeMissingData, userIds, previousGameIds } =
             params
+        const { track, platforms, answerFamily } = roundTrackData
 
-        const music = gameToMusic.music
-        const game = gameToMusic.game!
         const lobbyMusicDuration = lobby.playMusicOnAnswerReveal
             ? lobby.guessTime + 10
             : lobby.guessTime
         const endAt =
-            lobbyMusicDuration > music.duration
-                ? music.duration
-                : this.getRandomFloat(lobbyMusicDuration, music.duration, 4)
-        const startAt = lobbyMusicDuration > music.duration ? 0 : endAt - lobbyMusicDuration
+            lobbyMusicDuration > track.musicDuration
+                ? track.musicDuration
+                : this.getRandomFloat(lobbyMusicDuration, track.musicDuration, 4)
+        const startAt = lobbyMusicDuration > track.musicDuration ? 0 : endAt - lobbyMusicDuration
 
-        const expectedGames = this.getExpectedAnswers(gameToMusic)
+        const expectedGames = this.getExpectedAnswers(track, answerFamily)
         const expectedGameIds = [...new Set(expectedGames.map((expectedGame) => expectedGame.id))]
         const { acceptedAnswers, acceptedCollectionAnswers } =
             await this.getAcceptedAnswerStrings(expectedGameIds)
 
         const hintModeGameNames = await this.getHintModeGames(
-            gameToMusic,
+            track,
+            answerFamily,
             userIds,
             previousGameIds ?? [],
         )
-        const video = this.getVideo(game.videos)
+        const videos = Array.isArray(track.gameVideos) ? track.gameVideos : []
+        const video = this.getVideo(videos)
         let startVideoAt = 0
         if (video) {
             startVideoAt = Math.floor(
                 Math.random() * (Duration.fromISO(video.duration).as('seconds') - 10 + 1),
             )
         }
-        const screenshots = this.getScreenshots(game.screenshots)
+        const screenshots = this.getScreenshots(
+            Array.isArray(track.gameScreenshots) ? track.gameScreenshots : [],
+        )
+        const cover = buildCover(
+            track.gameCoverImageId,
+            track.gameCoverBackgroundColorHex,
+            track.gameCoverColorHex,
+        )
 
         const allDifficultiesSelected = [
             LobbyDifficulties.Easy,
@@ -584,9 +623,9 @@ export class LobbyMusicLoaderService {
         return {
             position,
             lobbyCode: lobby.code,
-            gameToMusicId: gameToMusic.id,
-            gameId: game.id,
-            musicFilePath: music.file!.path,
+            gameToMusicId: track.id,
+            gameId: track.gameId,
+            musicFilePath: track.filePath,
             startAt,
             endAt,
             loaded: false,
@@ -603,28 +642,28 @@ export class LobbyMusicLoaderService {
                 video: video ? { videoId: video.videoId } : null,
                 screenshots: screenshots.map((screenshot) => ({ imageId: screenshot.imageId })),
                 gameToMusic: {
-                    title: gameToMusic.title,
-                    artist: gameToMusic.artist,
+                    title: track.title,
+                    artist: track.artist,
                     music: {
-                        title: music.title,
-                        artist: music.artist ?? '',
+                        title: track.musicTitle,
+                        artist: track.musicArtist ?? '',
                     },
                     game: {
-                        name: game.name,
-                        slug: game.slug,
-                        cover: game.cover
+                        name: track.gameName,
+                        slug: track.gameSlug,
+                        cover: cover
                             ? {
-                                  imageId: game.cover.imageId,
-                                  colorPalette: game.cover.colorPalette
+                                  imageId: cover.imageId,
+                                  colorPalette: cover.colorPalette
                                       ? {
                                             backgroundColorHex:
-                                                game.cover.colorPalette.backgroundColorHex ?? '',
-                                            colorHex: game.cover.colorPalette.colorHex ?? '',
+                                                cover.colorPalette.backgroundColorHex ?? '',
+                                            colorHex: cover.colorPalette.colorHex ?? '',
                                         }
                                       : null,
                               }
                             : null,
-                        platforms: (game.platforms ?? []).map((platform) => ({
+                        platforms: platforms.map((platform) => ({
                             abbreviation: platform.abbreviation,
                             name: platform.name,
                         })),
@@ -771,41 +810,34 @@ export class LobbyMusicLoaderService {
         return themeReachedLimit
     }
 
-    private getExpectedAnswers(gameToMusic: GameToMusic): GameSummary[] {
-        let expectedAnswers: GameSummary[] = []
-        if (gameToMusic.type === GameToMusicType.Original) {
-            expectedAnswers = [
+    private getExpectedAnswers(
+        track: TrackFullRow,
+        answerFamily: AnswerFamilyRow[],
+    ): GameSummary[] {
+        if (track.type === GameToMusicType.Original) {
+            return [
                 {
-                    id: gameToMusic.game!.id,
-                    name: gameToMusic.game!.name,
-                    slug: gameToMusic.game!.slug,
+                    id: track.gameId,
+                    name: track.gameName,
+                    slug: track.gameSlug,
                 },
+                ...answerFamily
+                    .filter((item) => item.id !== track.id && !item.deleted)
+                    .map((item) => ({
+                        id: item.gameId,
+                        name: item.gameName,
+                        slug: item.gameSlug,
+                    })),
             ]
-            if (gameToMusic.derivedGameToMusics) {
-                expectedAnswers = [
-                    ...expectedAnswers,
-                    ...gameToMusic.derivedGameToMusics
-                        .filter((derivedGameMusic) => !derivedGameMusic.deleted)
-                        .map((derivedGameMusic) => derivedGameMusic.game),
-                ]
-            }
-        } else {
-            const originalGameToMusic = gameToMusic.originalGameToMusic
-            if (originalGameToMusic !== null) {
-                if (!originalGameToMusic.deleted) {
-                    expectedAnswers = [originalGameToMusic.game]
-                }
-                if (originalGameToMusic.derivedGameToMusics) {
-                    expectedAnswers = [
-                        ...expectedAnswers,
-                        ...originalGameToMusic.derivedGameToMusics
-                            .filter((derivedGameMusic) => !derivedGameMusic.deleted)
-                            .map((derivedGameMusic) => derivedGameMusic.game),
-                    ]
-                }
-            }
         }
-        return expectedAnswers
+
+        return answerFamily
+            .filter((item) => !item.deleted)
+            .map((item) => ({
+                id: item.gameId,
+                name: item.gameName,
+                slug: item.gameSlug,
+            }))
     }
 
     private async pickIdByDifficulty(
@@ -872,37 +904,21 @@ export class LobbyMusicLoaderService {
     }
 
     private async getHintModeGames(
-        gameToMusic: GameToMusic,
+        track: TrackFullRow,
+        answerFamily: AnswerFamilyRow[],
         userIds?: number[],
         previousGameIds: number[] = [],
     ): Promise<string[]> {
-        const currentGame = gameToMusic.game!
         let hintModeGames: Array<{ id: number; name: string }> = [
-            { id: currentGame.id, name: currentGame.name },
+            { id: track.gameId, name: track.gameName },
         ]
-        let excludedGamesIds = [currentGame.id, ...previousGameIds]
-        if (gameToMusic.type === GameToMusicType.Original) {
-            if (gameToMusic.derivedGameToMusics) {
-                excludedGamesIds = [
-                    ...excludedGamesIds,
-                    ...gameToMusic.derivedGameToMusics.map(
-                        (derivedGameMusic) => derivedGameMusic.game.id,
-                    ),
-                ]
-            }
-        } else {
-            const originalGameToMusic = gameToMusic.originalGameToMusic
-            if (originalGameToMusic !== null) {
-                if (originalGameToMusic.derivedGameToMusics) {
-                    excludedGamesIds = [
-                        ...excludedGamesIds,
-                        ...originalGameToMusic.derivedGameToMusics.map(
-                            (derivedGameMusic) => derivedGameMusic.game.id,
-                        ),
-                    ]
-                }
-            }
-        }
+        let excludedGamesIds = [
+            track.gameId,
+            ...answerFamily
+                .filter((item) => item.originalGameToMusicId !== null)
+                .map((item) => item.gameId),
+            ...previousGameIds,
+        ]
 
         if (userIds !== undefined && userIds.length > 0) {
             const similarPlayedGamesWithMusics = await this.db
@@ -911,7 +927,7 @@ export class LobbyMusicLoaderService {
                 .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
                 .innerJoin('games_similar_games as gsg', 'gsg.similar_game_id', 'games.id')
                 .select(['games.id', 'games.name'])
-                .where('gsg.game_id', '=', currentGame.id)
+                .where('gsg.game_id', '=', track.gameId)
                 .where('games.enabled', '=', true)
                 .where('ug.user_id', 'in', userIds)
                 .where('games.id', 'not in', excludedGamesIds)
@@ -944,7 +960,7 @@ export class LobbyMusicLoaderService {
                 .innerJoin('user_games as ug', 'ug.game_id', 'games.id')
                 .innerJoin('games_similar_games as gsg', 'gsg.similar_game_id', 'games.id')
                 .select(['games.id', 'games.name'])
-                .where('gsg.game_id', '=', currentGame.id)
+                .where('gsg.game_id', '=', track.gameId)
                 .where('games.enabled', '=', true)
                 .where('ug.user_id', 'in', userIds)
                 .where('games.id', 'not in', excludedGamesIds)

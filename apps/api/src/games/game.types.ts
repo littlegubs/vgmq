@@ -4,10 +4,11 @@ import type { StoredFile } from '../files/file.types'
 
 export type { GameScreenshot, GameVideo } from '@vgmq/db'
 
-export enum GameToMusicType {
-    Original = 'original',
-    Reused = 'reused',
-}
+export const GameToMusicType = {
+    Original: 'original',
+    Reused: 'reused',
+} as const
+export type GameToMusicType = (typeof GameToMusicType)[keyof typeof GameToMusicType]
 
 export interface GameColorPalette {
     backgroundColorHex: string | null
@@ -111,6 +112,29 @@ export interface GameToMusicLinkRef {
     derivedGameToMusics?: GameToMusicLinkRef[]
 }
 
+export interface GameRow {
+    id: number
+    igdbId: number
+    firstReleaseDate: Date | null
+    name: string
+    slug: string
+    url: string
+    nsfw: boolean
+    enabled: boolean
+    playerCount: number
+    addedById: number | null
+    typeId: number | null
+    parentId: number | null
+    versionParentId: number | null
+    coverImageId: string | null
+    coverBackgroundColorHex: string | null
+    coverColorHex: string | null
+    videos: GameVideo[]
+    screenshots: GameScreenshot[]
+    createdAt: Date
+    updatedAt: Date
+}
+
 export interface Game {
     id: number
     igdbId: number
@@ -193,7 +217,7 @@ export interface GameDetail extends Game {
     musics: GameToMusic[]
 }
 
-export interface ImportedGameTree extends Game {
+export interface ImportedGameTree extends GameRow {
     parent?: ImportedGameTree
     versionParent?: ImportedGameTree
 }
