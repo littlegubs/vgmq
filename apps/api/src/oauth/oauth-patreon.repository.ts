@@ -5,64 +5,50 @@ import { sql, type Kysely } from 'kysely'
 
 import type { OauthPatreon } from './oauth-patreon.types'
 
+const OAUTH_PATREON_COLUMNS = [
+    'id',
+    'patreon_user_id as patreonUserId',
+    'access_token as accessToken',
+    'refresh_token as refreshToken',
+    'campaign_lifetime_support_cents as campaignLifetimeSupportCents',
+    'currently_entitled_tiers as currentlyEntitledTiers',
+    'user_id as userId',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
+
 @Injectable()
 export class OauthPatreonRepository {
     constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
-    private mapRow(row: {
-        id: number
-        patreon_user_id: string
-        access_token: string
-        refresh_token: string
-        campaign_lifetime_support_cents: number
-        currently_entitled_tiers: string[]
-        user_id: number
-        created_at: Date
-        updated_at: Date
-    }): OauthPatreon {
-        return {
-            id: row.id,
-            patreonUserId: row.patreon_user_id,
-            accessToken: row.access_token,
-            refreshToken: row.refresh_token,
-            campaignLifetimeSupportCents: row.campaign_lifetime_support_cents,
-            currentlyEntitledTiers: Array.isArray(row.currently_entitled_tiers)
-                ? row.currently_entitled_tiers
-                : [],
-            userId: row.user_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }
-    }
-
     async findById(id: number): Promise<OauthPatreon | null> {
-        const row = await this.db
-            .selectFrom('oauth_patreon')
-            .selectAll()
-            .where('id', '=', id)
-            .executeTakeFirst()
-
-        return row ? this.mapRow(row) : null
+        return (
+            (await this.db
+                .selectFrom('oauth_patreon')
+                .select(OAUTH_PATREON_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async findByUserId(userId: number): Promise<OauthPatreon | null> {
-        const row = await this.db
-            .selectFrom('oauth_patreon')
-            .selectAll()
-            .where('user_id', '=', userId)
-            .executeTakeFirst()
-
-        return row ? this.mapRow(row) : null
+        return (
+            (await this.db
+                .selectFrom('oauth_patreon')
+                .select(OAUTH_PATREON_COLUMNS)
+                .where('user_id', '=', userId)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async findByPatreonUserId(patreonUserId: string): Promise<OauthPatreon | null> {
-        const row = await this.db
-            .selectFrom('oauth_patreon')
-            .selectAll()
-            .where('patreon_user_id', '=', patreonUserId)
-            .executeTakeFirst()
-
-        return row ? this.mapRow(row) : null
+        return (
+            (await this.db
+                .selectFrom('oauth_patreon')
+                .select(OAUTH_PATREON_COLUMNS)
+                .where('patreon_user_id', '=', patreonUserId)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async upsertByPatreonUserId(input: {
@@ -77,7 +63,7 @@ export class OauthPatreonRepository {
         const supportCents = input.campaignLifetimeSupportCents ?? 0
         const now = new Date()
 
-        const row = await this.db
+        return this.db
             .insertInto('oauth_patreon')
             .values({
                 patreon_user_id: input.patreonUserId,
@@ -97,10 +83,8 @@ export class OauthPatreonRepository {
                     updated_at: now,
                 }),
             )
-            .returningAll()
+            .returning(OAUTH_PATREON_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        return this.mapRow(row)
     }
 
     async updateTokensAndIdentity(
@@ -112,7 +96,7 @@ export class OauthPatreonRepository {
             currentlyEntitledTiers?: string[]
         },
     ): Promise<OauthPatreon> {
-        const row = await this.db
+        return this.db
             .updateTable('oauth_patreon')
             .set({
                 ...(patch.accessToken !== undefined ? { access_token: patch.accessToken } : {}),
@@ -126,10 +110,8 @@ export class OauthPatreonRepository {
                 updated_at: new Date(),
             })
             .where('id', '=', id)
-            .returningAll()
+            .returning(OAUTH_PATREON_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        return this.mapRow(row)
     }
 
     async deleteByUserId(userId: number): Promise<boolean> {

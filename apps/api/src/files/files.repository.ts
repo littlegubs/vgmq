@@ -17,6 +17,15 @@ export interface CreateFileInput {
     isPrivate?: boolean
 }
 
+const FILE_COLUMNS = [
+    'id',
+    'path',
+    'original_filename as originalFilename',
+    'mime_type as mimeType',
+    'size',
+    'is_private as private',
+] as const
+
 @Injectable()
 export class FilesRepository {
     constructor(
@@ -25,27 +34,9 @@ export class FilesRepository {
         @Inject(PUBLIC_STORAGE) private readonly publicStorageService: StorageService,
     ) {}
 
-    private toStoredFile(row: {
-        id: number
-        path: string
-        original_filename: string
-        mime_type: string
-        size: number
-        is_private: boolean
-    }): StoredFile {
-        return {
-            id: row.id,
-            path: row.path,
-            originalFilename: row.original_filename,
-            mimeType: row.mime_type,
-            size: row.size,
-            private: row.is_private,
-        }
-    }
-
     async create(input: CreateFileInput, trx?: DbExecutor): Promise<StoredFile> {
         const executor = trx ?? this.db
-        const row = await executor
+        return executor
             .insertInto('files')
             .values({
                 path: input.path,
@@ -54,21 +45,19 @@ export class FilesRepository {
                 size: input.size,
                 is_private: input.isPrivate ?? true,
             })
-            .returningAll()
+            .returning(FILE_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        return this.toStoredFile(row)
     }
 
     async findById(id: number, trx?: DbExecutor): Promise<StoredFile | null> {
         const executor = trx ?? this.db
-        const row = await executor
-            .selectFrom('files')
-            .selectAll()
-            .where('id', '=', id)
-            .executeTakeFirst()
-
-        return row ? this.toStoredFile(row) : null
+        return (
+            (await executor
+                .selectFrom('files')
+                .select(FILE_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async deleteRecord(
@@ -76,20 +65,13 @@ export class FilesRepository {
         trx?: DbExecutor,
     ): Promise<{ path: string; isPrivate: boolean } | null> {
         const executor = trx ?? this.db
-        const deleted = await executor
-            .deleteFrom('files')
-            .where('id', '=', id)
-            .returning(['path', 'is_private'])
-            .executeTakeFirst()
-
-        if (!deleted) {
-            return null
-        }
-
-        return {
-            path: deleted.path,
-            isPrivate: deleted.is_private,
-        }
+        return (
+            (await executor
+                .deleteFrom('files')
+                .where('id', '=', id)
+                .returning(['path', 'is_private as isPrivate'])
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async deleteStorageObject(file: { path: string; isPrivate: boolean }): Promise<void> {

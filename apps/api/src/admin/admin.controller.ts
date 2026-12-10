@@ -35,13 +35,21 @@ export class AdminController {
         @Query('sort') sort?: string,
         @Query('order') order: 'ASC' | 'DESC' = 'DESC',
     ): Promise<{ items: UserAdminListItem[]; total: number }> {
-        return this.usersRepository.findAdminPaginated({
+        const { items, total } = await this.usersRepository.findAdminPaginated({
             page: Number(page),
             limit: Number(limit),
             search,
             sort,
             order,
         })
+
+        return {
+            items: items.map(({ bannedByUsername, ...user }) => ({
+                ...user,
+                bannedBy: bannedByUsername !== null ? { username: bannedByUsername } : null,
+            })),
+            total,
+        }
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)

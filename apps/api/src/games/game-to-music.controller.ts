@@ -32,6 +32,7 @@ import { GameToMusicType, type GameToMusic } from './game.types'
 import { GameAlbumsRepository } from './repositories/game-albums.repository'
 import { GameToMusicsRepository } from './repositories/game-to-musics.repository'
 import { GamesRepository } from './repositories/games.repository'
+import { GameToMusicsService } from './services/game-to-musics.service'
 
 @Controller('admin/game-to-music')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -39,6 +40,7 @@ import { GamesRepository } from './repositories/games.repository'
 export class GameToMusicController {
     constructor(
         private readonly gameToMusicsRepository: GameToMusicsRepository,
+        private readonly gameToMusicsService: GameToMusicsService,
         private readonly gamesRepository: GamesRepository,
         private readonly gameAlbumsRepository: GameAlbumsRepository,
         @Inject(PRIVATE_STORAGE) private readonly privatesStorageService: StorageService,
@@ -50,20 +52,20 @@ export class GameToMusicController {
     async delete(@Param('id') id: number, @Req() request: Request): Promise<void> {
         const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (!gameToMusic || !gameToMusic.game) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdContext(gtmId)
+        if (!gameToMusic) {
             throw new NotFoundException()
         }
         let content = 'Music deleted:\n'
         content += `- **id**: ${gameToMusic.id}\n`
-        content += `- **title**: ${gameToMusic.title ?? gameToMusic.music.title}\n`
-        content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.music.artist}\n\n`
+        content += `- **title**: ${gameToMusic.title ?? gameToMusic.musicTitle}\n`
+        content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.musicArtist}\n\n`
         content += `⚠️<@${this.configService.get(
             'DISCORD_GUBS_ID',
         )}> can restore this file within 30 days. After that, it will be permanently deleted.\n`
         // don't try catch here, the message MUST be sent before deleting the file
         await this.discordService.sendUpdateForGame({
-            game: gameToMusic.game,
+            game: { name: gameToMusic.gameName, slug: gameToMusic.gameSlug },
             content,
             user,
             type: 'danger',
@@ -79,11 +81,11 @@ export class GameToMusicController {
         @Response({ passthrough: true }) res: ExpressResponse,
     ): Promise<StreamableFile> {
         const gtmId = Number(id)
-        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (!gameToMusic || !gameToMusic.music.file) {
+        const file = await this.gameToMusicsRepository.findFilePathById(gtmId)
+        if (!file) {
             throw new NotFoundException()
         }
-        const buffer = await this.privatesStorageService.getObject(gameToMusic.music.file.path)
+        const buffer = await this.privatesStorageService.getObject(file.filePath)
         res.set({
             'Content-Type': 'audio/mpeg',
         })
@@ -99,8 +101,8 @@ export class GameToMusicController {
     ): Promise<GameToMusic> {
         const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (!gameToMusic || !gameToMusic.game) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdContext(gtmId)
+        if (!gameToMusic) {
             throw new NotFoundException()
         }
 
@@ -131,23 +133,22 @@ export class GameToMusicController {
         if (updatedTitle || updatedArtist || albumDidUpdate) {
             try {
                 let content = `Updated music: \n`
-                const oldTitle = gameToMusic.title ?? gameToMusic.music.title
+                const oldTitle = gameToMusic.title ?? gameToMusic.musicTitle
                 content += `- **title**: ${
                     updatedTitle && oldTitle !== nextTitle ? `${oldTitle} **→** ` : ''
-                }${nextTitle ?? gameToMusic.music.title}\n`
+                }${nextTitle ?? gameToMusic.musicTitle}\n`
 
-                const oldArtist = gameToMusic.artist ?? gameToMusic.music.artist
+                const oldArtist = gameToMusic.artist ?? gameToMusic.musicArtist
                 content += `- **artist**: ${
                     updatedArtist && oldArtist !== nextArtist ? `${oldArtist} **→** ` : ''
-                }${nextArtist ?? gameToMusic.music.artist}\n`
+                }${nextArtist ?? gameToMusic.musicArtist}\n`
 
-                const oldAlbumName = gameToMusic.album?.name
+                const oldAlbumName = gameToMusic.albumName ?? undefined
                 let newAlbumName: string | undefined
                 if (musicEditDto.album === undefined) {
                     newAlbumName = oldAlbumName
                 } else if (nextAlbumId !== null) {
-                    const album =
-                        await this.gameAlbumsRepository.findByIdWithGameAndCover(nextAlbumId)
+                    const album = await this.gameAlbumsRepository.findById(nextAlbumId)
                     newAlbumName = album?.name
                 }
 
@@ -156,7 +157,7 @@ export class GameToMusicController {
                 } ${oldAlbumName !== newAlbumName ? newAlbumName : (newAlbumName ?? oldAlbumName)}`
 
                 void this.discordService.sendUpdateForGame({
-                    game: gameToMusic.game,
+                    game: { name: gameToMusic.gameName, slug: gameToMusic.gameSlug },
                     content,
                     user,
                 })
@@ -165,7 +166,7 @@ export class GameToMusicController {
             }
         }
 
-        const updated = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        const updated = await this.gameToMusicsService.getByIdHydrated(gtmId)
         if (!updated) {
             throw new NotFoundException()
         }
@@ -180,8 +181,8 @@ export class GameToMusicController {
     ): Promise<GameToMusic | null> {
         const gtmId = Number(id)
         const user = request.user as User
-        const gameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (!gameToMusic || !gameToMusic.game || gameToMusic.type !== GameToMusicType.Original) {
+        const gameToMusic = await this.gameToMusicsRepository.findByIdContext(gtmId)
+        if (!gameToMusic || gameToMusic.type !== GameToMusicType.Original) {
             throw new NotFoundException()
         }
         const game = await this.gamesRepository.findById(Number(derivedGameToMusicDto.gameId))
@@ -192,11 +193,11 @@ export class GameToMusicController {
 
         try {
             let content = 'Music added:\n'
-            content += `- **title**: ${gameToMusic.title ?? gameToMusic.music.title}\n`
-            content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.music.artist}\n`
-            content += `from [${gameToMusic.game.name}](${this.configService.get(
+            content += `- **title**: ${gameToMusic.title ?? gameToMusic.musicTitle}\n`
+            content += `- **artist**: ${gameToMusic.artist ?? gameToMusic.musicArtist}\n`
+            content += `from [${gameToMusic.gameName}](${this.configService.get(
                 'VGMQ_CLIENT_URL',
-            )}/admin/games/${gameToMusic.game.slug})`
+            )}/admin/games/${gameToMusic.gameSlug})`
             void this.discordService.sendUpdateForGame({
                 game,
                 content,
@@ -207,7 +208,7 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        return this.gameToMusicsService.getByIdHydrated(gtmId)
     }
 
     @Patch('/:id/link')
@@ -218,18 +219,14 @@ export class GameToMusicController {
     ): Promise<GameToMusic | null> {
         const gtmId = Number(id)
         const user = request.user as User
-        const originalGameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (
-            !originalGameToMusic ||
-            !originalGameToMusic.game ||
-            originalGameToMusic.type !== GameToMusicType.Original
-        ) {
+        const originalGameToMusic = await this.gameToMusicsRepository.findByIdContext(gtmId)
+        if (!originalGameToMusic || originalGameToMusic.type !== GameToMusicType.Original) {
             throw new NotFoundException()
         }
-        const gameToMusicToBeDerived = await this.gameToMusicsRepository.findByIdHydrated(
+        const gameToMusicToBeDerived = await this.gameToMusicsRepository.findByIdContext(
             Number(linkGameToMusicDto.gameToMusicId),
         )
-        if (!gameToMusicToBeDerived || !gameToMusicToBeDerived.game) {
+        if (!gameToMusicToBeDerived) {
             throw new NotFoundException()
         }
         if (gameToMusicToBeDerived.type === GameToMusicType.Reused) {
@@ -237,7 +234,7 @@ export class GameToMusicController {
                 "The music you're trying to link is already linked to another game",
             )
         }
-        if (gameToMusicToBeDerived.game.id === originalGameToMusic.game.id) {
+        if (gameToMusicToBeDerived.gameId === originalGameToMusic.gameId) {
             throw new BadRequestException('A link cannot be made on the same game')
         }
 
@@ -248,17 +245,20 @@ export class GameToMusicController {
 
         try {
             const content = `🔗 Linked music \n**${
-                originalGameToMusic.title ?? originalGameToMusic.music.title
-            } - ${originalGameToMusic.artist ?? originalGameToMusic.music.artist}**\nwith\n**${
-                gameToMusicToBeDerived.title ?? gameToMusicToBeDerived.music.title
-            } - ${gameToMusicToBeDerived.artist ?? gameToMusicToBeDerived.music.artist}** from [${
-                gameToMusicToBeDerived.game.name
+                originalGameToMusic.title ?? originalGameToMusic.musicTitle
+            } - ${originalGameToMusic.artist ?? originalGameToMusic.musicArtist}**\nwith\n**${
+                gameToMusicToBeDerived.title ?? gameToMusicToBeDerived.musicTitle
+            } - ${gameToMusicToBeDerived.artist ?? gameToMusicToBeDerived.musicArtist}** from [${
+                gameToMusicToBeDerived.gameName
             }](${this.configService.get('VGMQ_CLIENT_URL')}/admin/games/${
-                gameToMusicToBeDerived.game.slug
+                gameToMusicToBeDerived.gameSlug
             })\n`
 
             void this.discordService.sendUpdateForGame({
-                game: originalGameToMusic.game,
+                game: {
+                    name: originalGameToMusic.gameName,
+                    slug: originalGameToMusic.gameSlug,
+                },
                 content,
                 user,
                 type: 'success',
@@ -267,7 +267,7 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        return this.gameToMusicsService.getByIdHydrated(gtmId)
     }
 
     @Patch('/:id/unlink')
@@ -278,20 +278,15 @@ export class GameToMusicController {
     ): Promise<GameToMusic | null> {
         const gtmId = Number(id)
         const user = request.user as User
-        const originalGameToMusic = await this.gameToMusicsRepository.findByIdHydrated(gtmId)
-        if (
-            !originalGameToMusic ||
-            !originalGameToMusic.game ||
-            originalGameToMusic.type !== GameToMusicType.Original
-        ) {
+        const originalGameToMusic = await this.gameToMusicsRepository.findByIdContext(gtmId)
+        if (!originalGameToMusic || originalGameToMusic.type !== GameToMusicType.Original) {
             throw new NotFoundException()
         }
-        const gameToMusicToUnlink = await this.gameToMusicsRepository.findByIdHydrated(
+        const gameToMusicToUnlink = await this.gameToMusicsRepository.findByIdContext(
             Number(linkGameToMusicDto.gameToMusicId),
         )
         if (
             !gameToMusicToUnlink ||
-            !gameToMusicToUnlink.game ||
             gameToMusicToUnlink.type !== GameToMusicType.Reused ||
             gameToMusicToUnlink.originalGameToMusicId !== originalGameToMusic.id
         ) {
@@ -305,17 +300,20 @@ export class GameToMusicController {
 
         try {
             const content = `⛓️‍💥 UnLinked music \n**${
-                originalGameToMusic.title ?? originalGameToMusic.music.title
-            } - ${originalGameToMusic.artist ?? originalGameToMusic.music.artist}**\nwith\n**${
-                gameToMusicToUnlink.title ?? gameToMusicToUnlink.music.title
-            } - ${gameToMusicToUnlink.artist ?? gameToMusicToUnlink.music.artist}** from [${
-                gameToMusicToUnlink.game.name
+                originalGameToMusic.title ?? originalGameToMusic.musicTitle
+            } - ${originalGameToMusic.artist ?? originalGameToMusic.musicArtist}**\nwith\n**${
+                gameToMusicToUnlink.title ?? gameToMusicToUnlink.musicTitle
+            } - ${gameToMusicToUnlink.artist ?? gameToMusicToUnlink.musicArtist}** from [${
+                gameToMusicToUnlink.gameName
             }](${this.configService.get('VGMQ_CLIENT_URL')}/admin/games/${
-                gameToMusicToUnlink.game.slug
+                gameToMusicToUnlink.gameSlug
             })\n`
 
             void this.discordService.sendUpdateForGame({
-                game: originalGameToMusic.game,
+                game: {
+                    name: originalGameToMusic.gameName,
+                    slug: originalGameToMusic.gameSlug,
+                },
                 content,
                 user,
                 type: 'danger',
@@ -324,6 +322,6 @@ export class GameToMusicController {
             console.error(e)
         }
 
-        return this.gameToMusicsRepository.findByIdHydrated(gtmId)
+        return this.gameToMusicsService.getByIdHydrated(gtmId)
     }
 }

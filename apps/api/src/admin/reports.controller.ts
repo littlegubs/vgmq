@@ -37,7 +37,29 @@ export class ReportsController {
     @Roles(Role.Admin, Role.SuperAdmin)
     @Get('')
     async getAllReports(): Promise<LobbyReportWithUsers[]> {
-        return this.lobbyReportsRepository.findAllWithUsers()
+        const rows = await this.lobbyReportsRepository.findAllWithUsers()
+        return rows.map((row) => ({
+            id: row.id,
+            lobbyId: row.lobbyId,
+            status: row.status,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            reporter: {
+                id: row.reporterId,
+                username: row.reporterUsername,
+            },
+            reported: {
+                id: row.reportedId,
+                username: row.reportedUsername,
+            },
+            updatedBy:
+                row.updatedById !== null && row.updatedByUsername !== null
+                    ? {
+                          id: row.updatedById,
+                          username: row.updatedByUsername,
+                      }
+                    : null,
+        }))
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)

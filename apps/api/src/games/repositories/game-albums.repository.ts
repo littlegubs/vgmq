@@ -4,7 +4,17 @@ import { KYSELY_DB } from '@vgmq/db'
 import type { Kysely } from 'kysely'
 
 import { FilesRepository } from '../../files/files.repository'
-import type { GameAlbum } from '../game.types'
+
+const GAME_ALBUM_COLUMNS = [
+    'id',
+    'name',
+    'date',
+    'game_id as gameId',
+    'cover_file_id as coverFileId',
+    'created_by_id as createdById',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
 
 @Injectable()
 export class GameAlbumsRepository {
@@ -13,114 +23,80 @@ export class GameAlbumsRepository {
         private readonly filesRepository: FilesRepository,
     ) {}
 
-    async findByIdWithGameAndCover(id: number): Promise<GameAlbum | null> {
-        const row = await this.db
+    async findById(id: number) {
+        return (
+            (await this.db
+                .selectFrom('game_albums')
+                .select(GAME_ALBUM_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
+    }
+
+    async findByIdWithGame(id: number) {
+        return (
+            (await this.db
+                .selectFrom('game_albums as ga')
+                .innerJoin('games as g', 'g.id', 'ga.game_id')
+                .select([
+                    'ga.id',
+                    'ga.name',
+                    'ga.date',
+                    'ga.game_id as gameId',
+                    'ga.cover_file_id as coverFileId',
+                    'ga.created_by_id as createdById',
+                    'ga.created_at as createdAt',
+                    'ga.updated_at as updatedAt',
+                    'g.name as gameName',
+                    'g.slug as gameSlug',
+                ])
+                .where('ga.id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
+    }
+
+    async findByNameAndGameId(name: string, gameId: number) {
+        return (
+            (await this.db
+                .selectFrom('game_albums')
+                .select(GAME_ALBUM_COLUMNS)
+                .where('name', '=', name)
+                .where('game_id', '=', gameId)
+                .executeTakeFirst()) ?? null
+        )
+    }
+
+    async findByGameId(gameId: number) {
+        return this.db
+            .selectFrom('game_albums')
+            .select(['id', 'name', 'cover_file_id as coverFileId'])
+            .where('game_id', '=', gameId)
+            .execute()
+    }
+
+    async findByGameIdWithCover(gameId: number) {
+        return this.db
             .selectFrom('game_albums as ga')
-            .innerJoin('games as g', 'g.id', 'ga.game_id')
             .leftJoin('files as f', 'f.id', 'ga.cover_file_id')
             .select([
                 'ga.id',
                 'ga.name',
                 'ga.date',
-                'ga.game_id',
-                'ga.cover_file_id',
-                'ga.created_by_id',
-                'ga.created_at',
-                'ga.updated_at',
-                'g.id as g_id',
-                'g.name as g_name',
-                'g.slug as g_slug',
-                'f.id as f_id',
-                'f.path as f_path',
-                'f.original_filename as f_original_filename',
-                'f.mime_type as f_mime_type',
-                'f.size as f_size',
-                'f.is_private as f_is_private',
+                'ga.game_id as gameId',
+                'ga.cover_file_id as coverFileId',
+                'ga.created_by_id as createdById',
+                'ga.created_at as createdAt',
+                'ga.updated_at as updatedAt',
+                'f.id as coverId',
+                'f.path as coverPath',
+                'f.original_filename as coverOriginalFilename',
+                'f.mime_type as coverMimeType',
+                'f.size as coverSize',
+                'f.is_private as coverPrivate',
             ])
-            .where('ga.id', '=', id)
-            .executeTakeFirst()
-
-        if (!row) {
-            return null
-        }
-
-        return {
-            id: row.id,
-            name: row.name,
-            date: row.date,
-            gameId: row.game_id,
-            coverFileId: row.cover_file_id,
-            createdById: row.created_by_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-            game: {
-                id: row.g_id,
-                name: row.g_name,
-                slug: row.g_slug,
-            },
-            cover:
-                row.f_id !== null &&
-                row.f_path !== null &&
-                row.f_original_filename !== null &&
-                row.f_mime_type !== null &&
-                row.f_size !== null &&
-                row.f_is_private !== null
-                    ? {
-                          id: row.f_id,
-                          path: row.f_path,
-                          originalFilename: row.f_original_filename,
-                          mimeType: row.f_mime_type,
-                          size: row.f_size,
-                          private: row.f_is_private,
-                      }
-                    : null,
-        }
-    }
-
-    async findByNameAndGameId(name: string, gameId: number): Promise<GameAlbum | null> {
-        const row = await this.db
-            .selectFrom('game_albums')
-            .selectAll()
-            .where('name', '=', name)
-            .where('game_id', '=', gameId)
-            .executeTakeFirst()
-
-        if (!row) {
-            return null
-        }
-
-        const cover =
-            row.cover_file_id !== null
-                ? await this.filesRepository.findById(row.cover_file_id)
-                : null
-
-        return {
-            id: row.id,
-            name: row.name,
-            date: row.date,
-            gameId: row.game_id,
-            coverFileId: row.cover_file_id,
-            createdById: row.created_by_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-            cover,
-        }
-    }
-
-    async findByGameId(
-        gameId: number,
-    ): Promise<Array<{ id: number; name: string; coverFileId: number | null }>> {
-        const rows = await this.db
-            .selectFrom('game_albums')
-            .select(['id', 'name', 'cover_file_id'])
-            .where('game_id', '=', gameId)
+            .where('ga.game_id', '=', gameId)
+            .orderBy('ga.date', 'desc')
             .execute()
-
-        return rows.map((row) => ({
-            id: row.id,
-            name: row.name,
-            coverFileId: row.cover_file_id,
-        }))
     }
 
     async create(input: {
@@ -129,8 +105,8 @@ export class GameAlbumsRepository {
         date: string
         createdById?: number | null
         coverFileId?: number | null
-    }): Promise<GameAlbum> {
-        const row = await this.db
+    }) {
+        return this.db
             .insertInto('game_albums')
             .values({
                 game_id: input.gameId,
@@ -139,25 +115,8 @@ export class GameAlbumsRepository {
                 created_by_id: input.createdById ?? null,
                 cover_file_id: input.coverFileId ?? null,
             })
-            .returningAll()
+            .returning(GAME_ALBUM_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        const cover =
-            row.cover_file_id !== null
-                ? await this.filesRepository.findById(row.cover_file_id)
-                : null
-
-        return {
-            id: row.id,
-            name: row.name,
-            date: row.date,
-            gameId: row.game_id,
-            coverFileId: row.cover_file_id,
-            createdById: row.created_by_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-            cover,
-        }
     }
 
     async update(
@@ -167,19 +126,22 @@ export class GameAlbumsRepository {
             date?: string
             coverFileId?: number | null
         },
-    ): Promise<GameAlbum | null> {
-        await this.db
-            .updateTable('game_albums')
-            .set({
-                ...(patch.name !== undefined ? { name: patch.name } : {}),
-                ...(patch.date !== undefined ? { date: patch.date } : {}),
-                ...(patch.coverFileId !== undefined ? { cover_file_id: patch.coverFileId } : {}),
-                updated_at: new Date(),
-            })
-            .where('id', '=', id)
-            .execute()
-
-        return this.findByIdWithGameAndCover(id)
+    ) {
+        return (
+            (await this.db
+                .updateTable('game_albums')
+                .set({
+                    ...(patch.name !== undefined ? { name: patch.name } : {}),
+                    ...(patch.date !== undefined ? { date: patch.date } : {}),
+                    ...(patch.coverFileId !== undefined
+                        ? { cover_file_id: patch.coverFileId }
+                        : {}),
+                    updated_at: new Date(),
+                })
+                .where('id', '=', id)
+                .returning(GAME_ALBUM_COLUMNS)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async deleteWithCoverCleanup(id: number): Promise<void> {

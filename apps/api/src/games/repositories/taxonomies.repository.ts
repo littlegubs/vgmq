@@ -7,107 +7,91 @@ import type { Collection, GameType, Genre, Platform, Theme } from '../game.types
 
 type DbExecutor = Kysely<Database> | Transaction<Database>
 
+const NAMED_TAXONOMY_COLUMNS = [
+    'id',
+    'igdb_id as igdbId',
+    'name',
+    'slug',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
+
+const PLATFORM_COLUMNS = [
+    'id',
+    'igdb_id as igdbId',
+    'name',
+    'abbreviation',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
+
+const GAME_TYPE_COLUMNS = [
+    'id',
+    'igdb_id as igdbId',
+    'type',
+    'created_at as createdAt',
+    'updated_at as updatedAt',
+] as const
+
 @Injectable()
 export class TaxonomiesRepository {
     constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
-    private mapPlatform(row: {
-        id: number
-        igdb_id: number
-        name: string
-        abbreviation: string
-        created_at: Date
-        updated_at: Date
-    }): Platform {
-        return {
-            id: row.id,
-            igdbId: row.igdb_id,
-            name: row.name,
-            abbreviation: row.abbreviation,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }
-    }
-
-    private mapNamedTaxonomy(row: {
-        id: number
-        igdb_id: number
-        name: string
-        slug: string
-        created_at: Date
-        updated_at: Date
-    }): Collection {
-        return {
-            id: row.id,
-            igdbId: row.igdb_id,
-            name: row.name,
-            slug: row.slug,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }
-    }
-
     async searchCollections(query: string): Promise<Collection[]> {
-        const rows = await this.db
+        return this.db
             .selectFrom('collections')
-            .selectAll()
+            .select(NAMED_TAXONOMY_COLUMNS)
             .where('name', 'ilike', `%${query}%`)
             .orderBy('name', 'asc')
             .execute()
-
-        return rows.map((row) => this.mapNamedTaxonomy(row))
     }
 
     async searchGenres(query: string): Promise<Genre[]> {
-        const rows = await this.db
+        return this.db
             .selectFrom('genres')
-            .selectAll()
+            .select(NAMED_TAXONOMY_COLUMNS)
             .where('name', 'ilike', `%${query}%`)
             .orderBy('name', 'asc')
             .execute()
-
-        return rows.map((row) => this.mapNamedTaxonomy(row))
     }
 
     async searchThemes(query: string): Promise<Theme[]> {
-        const rows = await this.db
+        return this.db
             .selectFrom('themes')
-            .selectAll()
+            .select(NAMED_TAXONOMY_COLUMNS)
             .where('name', 'ilike', `%${query}%`)
             .orderBy('name', 'asc')
             .execute()
-
-        return rows.map((row) => this.mapNamedTaxonomy(row))
     }
 
     async findCollectionById(id: number): Promise<Collection | null> {
-        const row = await this.db
-            .selectFrom('collections')
-            .selectAll()
-            .where('id', '=', id)
-            .executeTakeFirst()
-
-        return row ? this.mapNamedTaxonomy(row) : null
+        return (
+            (await this.db
+                .selectFrom('collections')
+                .select(NAMED_TAXONOMY_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async findGenreById(id: number): Promise<Genre | null> {
-        const row = await this.db
-            .selectFrom('genres')
-            .selectAll()
-            .where('id', '=', id)
-            .executeTakeFirst()
-
-        return row ? this.mapNamedTaxonomy(row) : null
+        return (
+            (await this.db
+                .selectFrom('genres')
+                .select(NAMED_TAXONOMY_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async findThemeById(id: number): Promise<Theme | null> {
-        const row = await this.db
-            .selectFrom('themes')
-            .selectAll()
-            .where('id', '=', id)
-            .executeTakeFirst()
-
-        return row ? this.mapNamedTaxonomy(row) : null
+        return (
+            (await this.db
+                .selectFrom('themes')
+                .select(NAMED_TAXONOMY_COLUMNS)
+                .where('id', '=', id)
+                .executeTakeFirst()) ?? null
+        )
     }
 
     async findAllCollectionNames(): Promise<string[]> {
@@ -125,24 +109,88 @@ export class TaxonomiesRepository {
             .selectFrom('games_platforms as gp')
             .innerJoin('platforms as p', 'p.id', 'gp.platform_id')
             .select([
-                'gp.game_id',
+                'gp.game_id as gameId',
                 'p.id',
-                'p.igdb_id',
+                'p.igdb_id as igdbId',
                 'p.name',
                 'p.abbreviation',
-                'p.created_at',
-                'p.updated_at',
+                'p.created_at as createdAt',
+                'p.updated_at as updatedAt',
             ])
             .where('gp.game_id', 'in', gameIds)
             .execute()
 
-        for (const row of rows) {
-            const list = result.get(row.game_id) ?? []
-            list.push(this.mapPlatform(row))
-            result.set(row.game_id, list)
+        for (const { gameId, ...platform } of rows) {
+            const list = result.get(gameId) ?? []
+            list.push(platform)
+            result.set(gameId, list)
         }
 
         return result
+    }
+
+    async findPlatformsByGameId(gameId: number): Promise<Platform[]> {
+        return this.db
+            .selectFrom('games_platforms as gp')
+            .innerJoin('platforms as p', 'p.id', 'gp.platform_id')
+            .select([
+                'p.id',
+                'p.igdb_id as igdbId',
+                'p.name',
+                'p.abbreviation',
+                'p.created_at as createdAt',
+                'p.updated_at as updatedAt',
+            ])
+            .where('gp.game_id', '=', gameId)
+            .execute()
+    }
+
+    async findCollectionsByGameId(gameId: number): Promise<Collection[]> {
+        return this.db
+            .selectFrom('games_collections as gc')
+            .innerJoin('collections as c', 'c.id', 'gc.collection_id')
+            .select([
+                'c.id',
+                'c.igdb_id as igdbId',
+                'c.name',
+                'c.slug',
+                'c.created_at as createdAt',
+                'c.updated_at as updatedAt',
+            ])
+            .where('gc.game_id', '=', gameId)
+            .execute()
+    }
+
+    async findThemesByGameId(gameId: number): Promise<Theme[]> {
+        return this.db
+            .selectFrom('games_themes as gt')
+            .innerJoin('themes as t', 't.id', 'gt.theme_id')
+            .select([
+                't.id',
+                't.igdb_id as igdbId',
+                't.name',
+                't.slug',
+                't.created_at as createdAt',
+                't.updated_at as updatedAt',
+            ])
+            .where('gt.game_id', '=', gameId)
+            .execute()
+    }
+
+    async findGenresByGameId(gameId: number): Promise<Genre[]> {
+        return this.db
+            .selectFrom('games_genres as gg')
+            .innerJoin('genres as g', 'g.id', 'gg.genre_id')
+            .select([
+                'g.id',
+                'g.igdb_id as igdbId',
+                'g.name',
+                'g.slug',
+                'g.created_at as createdAt',
+                'g.updated_at as updatedAt',
+            ])
+            .where('gg.game_id', '=', gameId)
+            .execute()
     }
 
     async upsertGameType(
@@ -151,7 +199,7 @@ export class TaxonomiesRepository {
     ): Promise<GameType> {
         const executor = trx ?? this.db
         const now = new Date()
-        const row = await executor
+        return executor
             .insertInto('game_types')
             .values({
                 igdb_id: igdbGameType.id,
@@ -163,16 +211,8 @@ export class TaxonomiesRepository {
                     updated_at: now,
                 }),
             )
-            .returningAll()
+            .returning(GAME_TYPE_COLUMNS)
             .executeTakeFirstOrThrow()
-
-        return {
-            id: row.id,
-            igdbId: row.igdb_id,
-            type: row.type,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }
     }
 
     async upsertPlatforms(
@@ -202,10 +242,10 @@ export class TaxonomiesRepository {
                         updated_at: now,
                     }),
                 )
-                .returningAll()
+                .returning(PLATFORM_COLUMNS)
                 .executeTakeFirstOrThrow()
 
-            results.push(this.mapPlatform(row))
+            results.push(row)
         }
 
         return results
@@ -237,10 +277,10 @@ export class TaxonomiesRepository {
                         updated_at: now,
                     }),
                 )
-                .returningAll()
+                .returning(NAMED_TAXONOMY_COLUMNS)
                 .executeTakeFirstOrThrow()
 
-            results.push(this.mapNamedTaxonomy(row))
+            results.push(row)
         }
 
         return results
@@ -272,10 +312,10 @@ export class TaxonomiesRepository {
                         updated_at: now,
                     }),
                 )
-                .returningAll()
+                .returning(NAMED_TAXONOMY_COLUMNS)
                 .executeTakeFirstOrThrow()
 
-            results.push(this.mapNamedTaxonomy(row))
+            results.push(row)
         }
 
         return results
@@ -320,10 +360,10 @@ export class TaxonomiesRepository {
                         updated_at: now,
                     }),
                 )
-                .returningAll()
+                .returning(NAMED_TAXONOMY_COLUMNS)
                 .executeTakeFirstOrThrow()
 
-            results.push(this.mapNamedTaxonomy(row))
+            results.push(row)
         }
 
         return { collections: results, changed }

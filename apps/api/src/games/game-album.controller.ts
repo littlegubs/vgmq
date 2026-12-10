@@ -49,21 +49,21 @@ export class GameAlbumController {
     async delete(@Param('id') id: number, @Req() request: Request): Promise<GameDetail> {
         const albumId = Number(id)
         const user = request.user as User
-        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
-        if (!gameAlbum || !gameAlbum.game) {
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGame(albumId)
+        if (!gameAlbum) {
             throw new NotFoundException()
         }
         await this.gameAlbumsRepository.deleteWithCoverCleanup(albumId)
         try {
             void this.discordService.sendUpdateForGame({
-                game: gameAlbum.game,
+                game: { name: gameAlbum.gameName, slug: gameAlbum.gameSlug },
                 content: `Album deleted:\n **${gameAlbum.name}**`,
                 user,
             })
         } catch (e) {
             console.error(e)
         }
-        return this.gamesService.getGameWithMusics(gameAlbum.game.slug)
+        return this.gamesService.getGameWithMusics(gameAlbum.gameSlug)
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)
@@ -72,11 +72,11 @@ export class GameAlbumController {
         @Param('id') id: number,
         @Body() albumDto: GameAlbumDto,
         @Req() request: Request,
-    ): Promise<GameAlbum> {
+    ): Promise<Omit<GameAlbum, 'cover' | 'musics' | 'game'>> {
         const albumId = Number(id)
         const user = request.user as User
-        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
-        if (!gameAlbum || !gameAlbum.game) {
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGame(albumId)
+        if (!gameAlbum) {
             throw new NotFoundException()
         }
 
@@ -93,7 +93,7 @@ export class GameAlbumController {
                 let content = `Updated album: \n`
                 content += `- **name**: ${gameAlbum.name} **→** ${albumDto.name}\n`
                 void this.discordService.sendUpdateForGame({
-                    game: gameAlbum.game,
+                    game: { name: gameAlbum.gameName, slug: gameAlbum.gameSlug },
                     content,
                     user,
                 })
@@ -130,13 +130,13 @@ export class GameAlbumController {
     ): Promise<StoredFile> {
         const albumId = Number(id)
         const user = request.user as User
-        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGameAndCover(albumId)
-        if (!gameAlbum || !gameAlbum.game) {
+        const gameAlbum = await this.gameAlbumsRepository.findByIdWithGame(albumId)
+        if (!gameAlbum) {
             throw new NotFoundException()
         }
 
         const oldCoverFileId = gameAlbum.coverFileId
-        const coverPath = `games/${gameAlbum.game.slug}/${Math.random()
+        const coverPath = `games/${gameAlbum.gameSlug}/${Math.random()
             .toString(36)
             .slice(2, 9)}${extname(file.originalname)}`
         await this.publicStorageService.putObject(coverPath, file.buffer)
@@ -161,7 +161,7 @@ export class GameAlbumController {
             let content = `Updated album: \n`
             content += `- **name**: ${gameAlbum.name}\n`
             void this.discordService.sendUpdateForGame({
-                game: gameAlbum.game,
+                game: { name: gameAlbum.gameName, slug: gameAlbum.gameSlug },
                 content,
                 user,
             })

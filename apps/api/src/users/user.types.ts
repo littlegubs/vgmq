@@ -1,7 +1,5 @@
 import type { UserRole } from '@vgmq/db'
 
-import type { OauthPatreon } from '../oauth/oauth-patreon.types'
-
 export interface User {
     id: number
     username: string
@@ -15,15 +13,11 @@ export interface User {
     resetPasswordTokenCreatedAt: Date | null
     banReason: string | null
     bannedById: number | null
-    bannedBy?: {
-        username: string
-    } | null
     premium: boolean
     premiumCachedAt: Date | null
     usernameUpdatedAt: Date | null
     createdAt: Date
     updatedAt: Date
-    patreonAccount?: OauthPatreon
 }
 
 export interface UserAdminListItem {

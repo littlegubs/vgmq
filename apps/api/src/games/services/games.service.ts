@@ -15,7 +15,14 @@ import { PRIVATE_STORAGE, PUBLIC_STORAGE } from '../../storage/storage.constants
 import { StorageService } from '../../storage/storage.interface'
 import type { User } from '../../users/user.types'
 import { GameSearchSortBy } from '../dto/games-search.dto'
-import type { Game, GameAlbum, GameDetail, GameListItem } from '../game.types'
+import type {
+    Game,
+    GameAlbum,
+    GameDetail,
+    GameListItem,
+    GameToMusic,
+    GameToMusicLinkRef,
+} from '../game.types'
 import { AlternativeNamesRepository } from '../repositories/alternative-names.repository'
 import { GameAlbumsRepository } from '../repositories/game-albums.repository'
 import { GameToMusicsRepository } from '../repositories/game-to-musics.repository'
@@ -25,6 +32,12 @@ import type {
     CachedGameSearchIndex,
     GameSearchIndexPayload,
 } from '../types/game-search-index.interface'
+import {
+    toAlbumCoverResponse,
+    toGameResponse,
+    toGameToMusicLinkRef,
+    toMusicFromFlatRow,
+} from './game-response.helpers'
 
 export const SEARCH_INDEX_CACHE_KEY = 'games:search-index:v1'
 export const SEARCH_INDEX_CACHE_TTL_SECONDS = 300
@@ -62,17 +75,40 @@ export class GamesService {
             nsfw?: boolean
         },
     ): Promise<[GameListItem[], number]> {
-        return this.gamesRepository.findByName(query, {
+        const { rows, total } = await this.gamesRepository.findByName(query, {
             showDisabled: options?.showDisabled,
             onlyShowWithoutMusics: options?.onlyShowWithoutMusics,
             filterByUserId:
                 options?.filterByUser !== undefined ? options.filterByUser.id : undefined,
-            currentUserId: options?.currentUserId ?? options?.filterByUser?.id,
             sortBy: options?.sortBy,
             limit: options?.limit,
             skip: options?.skip,
             nsfw: options?.nsfw,
         })
+
+        if (rows.length === 0) {
+            return [[], total]
+        }
+
+        const gameIds = rows.map((row) => row.id)
+        const currentUserId = options?.currentUserId ?? options?.filterByUser?.id
+        const [platformsMap, selectedGameIds] = await Promise.all([
+            this.taxonomiesRepository.findPlatformsByGameIds(gameIds),
+            currentUserId !== undefined
+                ? this.gamesRepository.findUserGameIdsForGames(currentUserId, gameIds)
+                : Promise.resolve([]),
+        ])
+        const selectedSet = new Set(selectedGameIds)
+
+        const items: GameListItem[] = rows.map((row) => ({
+            ...toGameResponse(row),
+            countMusics: Number(row.countMusics ?? 0),
+            countUsers: row.playerCount,
+            selectedByUser: selectedSet.has(row.id),
+            platforms: platformsMap.get(row.id) ?? [],
+        }))
+
+        return [items, total]
     }
 
     async getSearchIndex(): Promise<CachedGameSearchIndex> {
@@ -131,15 +167,19 @@ export class GamesService {
     }
 
     async toggle(slug: string): Promise<GameDetail> {
-        const game = await this.gamesRepository.toggleEnabled(slug)
-        if (game === null) {
+        const toggled = await this.gamesRepository.toggleEnabled(slug)
+        if (toggled === null) {
             throw new NotFoundException()
         }
         await this.invalidateSearchIndexCache()
-        return game
+        return this.getGameWithMusics(slug)
     }
 
-    async uploadMusics(game: Game, files: Array<Express.Multer.File>, user: User): Promise<void> {
+    async uploadMusics(
+        game: Pick<Game, 'id' | 'name' | 'slug'>,
+        files: Array<Express.Multer.File>,
+        user: User,
+    ): Promise<void> {
         const addedMusics: Array<{ title: string; artist: string | null }> = []
         const mm = await import('music-metadata')
         for (const file of files) {
@@ -241,9 +281,9 @@ export class GamesService {
 
     private async generateAlbum(
         metadata: IAudioMetadata,
-        game: Game,
+        game: Pick<Game, 'id' | 'name' | 'slug'>,
         user?: User,
-    ): Promise<null | GameAlbum> {
+    ): Promise<Pick<GameAlbum, 'id' | 'name'> | null> {
         const metadataAlbum = metadata.common.album
         if (metadataAlbum === undefined || metadataAlbum === '') {
             return null
@@ -300,11 +340,120 @@ export class GamesService {
     }
 
     async getGameWithMusics(slug: string): Promise<GameDetail> {
-        const game = await this.gamesRepository.getGameWithMusics(slug)
-        if (game === null) {
+        const gameRow = await this.gamesRepository.findBySlug(slug)
+        if (gameRow === null) {
             throw new NotFoundException()
         }
-        return game
+
+        const [alternativeNames, platforms, collections, themes, genres, albumRows, gtmRows] =
+            await Promise.all([
+                this.alternativeNamesRepository.findByGameId(gameRow.id),
+                this.taxonomiesRepository.findPlatformsByGameId(gameRow.id),
+                this.taxonomiesRepository.findCollectionsByGameId(gameRow.id),
+                this.taxonomiesRepository.findThemesByGameId(gameRow.id),
+                this.taxonomiesRepository.findGenresByGameId(gameRow.id),
+                this.gameAlbumsRepository.findByGameIdWithCover(gameRow.id),
+                this.gameToMusicsRepository.findActiveByGameIdWithDetails(gameRow.id),
+            ])
+
+        const gtmIds = gtmRows.map((row) => row.id)
+        const originalIds = Array.from(
+            new Set(
+                gtmRows
+                    .map((row) => row.originalGameToMusicId)
+                    .filter((id): id is number => id !== null),
+            ),
+        )
+
+        const [derivedRows, originalRows] = await Promise.all([
+            this.gameToMusicsRepository.findLinkRefsByOriginalIds(gtmIds),
+            this.gameToMusicsRepository.findLinkRefsByIds(originalIds),
+        ])
+
+        const derivedMap = new Map<number, GameToMusicLinkRef[]>()
+        for (const row of derivedRows) {
+            if (row.originalGameToMusicId === null) {
+                continue
+            }
+            const list = derivedMap.get(row.originalGameToMusicId) ?? []
+            list.push(toGameToMusicLinkRef(row))
+            derivedMap.set(row.originalGameToMusicId, list)
+        }
+
+        const originalMap = new Map<number, GameToMusicLinkRef>(
+            originalRows.map((row) => [row.id, toGameToMusicLinkRef(row)]),
+        )
+
+        const albumNameById = new Map(albumRows.map((row) => [row.id, row.name]))
+        const albumMusicsMap = new Map<number, GameToMusic[]>()
+        const unalbumedMusics: GameToMusic[] = []
+
+        for (const row of gtmRows) {
+            const albumName = row.albumId !== null ? albumNameById.get(row.albumId) : undefined
+            const gtm: GameToMusic = {
+                id: row.id,
+                type: row.type,
+                title: row.title,
+                artist: row.artist,
+                track: row.track,
+                disk: row.disk,
+                deleted: row.deleted,
+                guessAccuracy: row.guessAccuracy,
+                playNumber: row.playNumber,
+                addedById: row.addedById,
+                albumId: row.albumId,
+                gameId: row.gameId,
+                musicId: row.musicId,
+                originalGameToMusicId: row.originalGameToMusicId,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+                album:
+                    row.albumId !== null
+                        ? {
+                              id: row.albumId,
+                              ...(albumName !== undefined ? { name: albumName } : {}),
+                          }
+                        : null,
+                music: toMusicFromFlatRow(row),
+                derivedGameToMusics: derivedMap.get(row.id) ?? [],
+                originalGameToMusic:
+                    row.originalGameToMusicId !== null
+                        ? (originalMap.get(row.originalGameToMusicId) ?? null)
+                        : null,
+            }
+
+            if (row.albumId !== null) {
+                const list = albumMusicsMap.get(row.albumId) ?? []
+                list.push(gtm)
+                albumMusicsMap.set(row.albumId, list)
+            } else {
+                unalbumedMusics.push(gtm)
+            }
+        }
+
+        const albums: GameAlbum[] = albumRows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            date: row.date,
+            gameId: row.gameId,
+            coverFileId: row.coverFileId,
+            createdById: row.createdById,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            cover: toAlbumCoverResponse(row),
+            musics: albumMusicsMap.get(row.id) ?? [],
+        }))
+
+        return {
+            ...toGameResponse(gameRow),
+            alternativeNames,
+            platforms,
+            collections,
+            themes,
+            genres,
+            albums,
+            musics: unalbumedMusics,
+        }
     }
 
     async updateGameCoverColorPalette(): Promise<void> {
@@ -322,35 +471,31 @@ export class GamesService {
     }
 
     async generateAlbums(): Promise<void> {
-        const gamesWithUnalbumed = await this.gamesRepository.findGamesWithUnalbumedMusics()
-        for (const entry of gamesWithUnalbumed) {
-            await this.generateAlbumFromExistingFiles(entry.game, entry.musics)
-        }
+        const unalbumed = await this.gamesRepository.findUnalbumedMusics()
+        await this.generateAlbumFromExistingFiles(unalbumed)
     }
 
     public async generateAlbumFromExistingFiles(
-        game: Game,
-        musics: Awaited<
-            ReturnType<GamesRepository['findGamesWithUnalbumedMusics']>
-        >[number]['musics'],
+        musics: Awaited<ReturnType<GamesRepository['findUnalbumedMusics']>>,
         user?: User,
     ): Promise<void> {
         const mm = await import('music-metadata')
-        for (const gameToMusic of musics) {
-            if (!gameToMusic.music.file) {
-                continue
-            }
-            const buffer = await this.privateStorageService.getObject(gameToMusic.music.file.path)
-            const metadata = await mm.parseBuffer(buffer, gameToMusic.music.file.mimeType, {
+        for (const item of musics) {
+            const buffer = await this.privateStorageService.getObject(item.filePath)
+            const metadata = await mm.parseBuffer(buffer, item.fileMimeType, {
                 duration: true,
             })
-            const album = await this.generateAlbum(metadata, game, user)
-            await this.gameToMusicsRepository.updateMusicTrackInfo(gameToMusic.music.id, {
+            const album = await this.generateAlbum(
+                metadata,
+                { id: item.gameId, name: item.gameName, slug: item.gameSlug },
+                user,
+            )
+            await this.gameToMusicsRepository.updateMusicTrackInfo(item.musicId, {
                 disk: metadata.common.disk?.no ?? null,
                 track: metadata.common.track?.no ?? null,
             })
             if (album) {
-                await this.gameToMusicsRepository.update(gameToMusic.id, {
+                await this.gameToMusicsRepository.update(item.gameToMusicId, {
                     albumId: album.id,
                 })
             }

@@ -219,12 +219,11 @@ export class AdminGamesController {
         @Req() request: Request,
     ): Promise<GameDetail> {
         const user = request.user as User
-        const gamesWithUnalbumed = await this.gamesRepository.findGamesWithUnalbumedMusics(slug)
-        const target = gamesWithUnalbumed[0]
-        if (!target || target.musics.length === 0) {
+        const unalbumed = await this.gamesRepository.findUnalbumedMusics(slug)
+        if (unalbumed.length === 0) {
             throw new NotFoundException()
         }
-        await this.gamesService.generateAlbumFromExistingFiles(target.game, target.musics, user)
-        return this.gamesService.getGameWithMusics(target.game.slug)
+        await this.gamesService.generateAlbumFromExistingFiles(unalbumed, user)
+        return this.gamesService.getGameWithMusics(unalbumed[0]!.gameSlug)
     }
 }
