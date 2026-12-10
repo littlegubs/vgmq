@@ -16,15 +16,18 @@ export class GcsStorageService implements StorageService {
     ) {
         this.bucketName = this.configService.get(`${type}_GCS_BUCKET`)
         const projectId = this.configService.get(`${type}_GCS_PROJECT_ID`)
-        const keyFilePath = this.configService.get(`${type}_GCS_KEYFILE_PATH`)
+        const keyFilePath = this.configService.get<string>(`${type}_GCS_KEYFILE_PATH`)
 
-        if (!projectId || !keyFilePath || !this.bucketName) {
+        if (!projectId || !this.bucketName) {
             throw new InternalServerErrorException(
                 `Missing ${type} Google Cloud Storage credentials`,
             )
         }
 
-        this.storage = new Storage({ projectId, keyFilename: keyFilePath })
+        this.storage = new Storage({
+            projectId,
+            ...(keyFilePath ? { keyFilename: keyFilePath } : {}),
+        })
     }
 
     async putObject(filePath: string, file: Buffer): Promise<void> {
@@ -45,6 +48,20 @@ export class GcsStorageService implements StorageService {
             version: 'v4',
             action: 'read',
             expires: Date.now() + 15 * 60 * 1000, // 15 minutes
+        }
+        const [url] = await this.storage
+            .bucket(this.bucketName!)
+            .file(filePath)
+            .getSignedUrl(options)
+        return url
+    }
+
+    async getSignedUploadUrl(filePath: string, contentType: string): Promise<string> {
+        const options: GetSignedUrlConfig = {
+            version: 'v4',
+            action: 'write',
+            expires: Date.now() + 15 * 60 * 1000, // 15 minutes
+            contentType,
         }
         const [url] = await this.storage
             .bucket(this.bucketName!)

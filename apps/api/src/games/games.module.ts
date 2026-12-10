@@ -61,6 +61,7 @@ import { IgdbService } from './services/igdb.service'
         TaxonomiesRepository,
         AlternativeNamesRepository,
         GamesService,
+        GameToMusicsService,
         IgdbService,
         IgdbHttpService,
     ],

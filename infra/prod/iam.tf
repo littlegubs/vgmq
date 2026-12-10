@@ -1,0 +1,72 @@
+###############################################################################
+# Runtime service account for the unified vgmq-prod-api Cloud Run service
+###############################################################################
+
+resource "google_service_account" "api" {
+  account_id   = "${local.prefix}-api"
+  display_name = "VGMQ prod API"
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_project_iam_member" "api_logging" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_project_iam_member" "api_metrics" {
+  project = var.project_id
+  role    = "roles/monitoring.metricWriter"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+# Keyless ADC GCS signed URLs (getSignedUrl uses IAM signBlob on itself).
+resource "google_service_account_iam_member" "api_sign_blob" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "api" {
+  for_each = google_secret_manager_secret.app
+
+  secret_id = each.value.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+# Additive only — never switch to _iam_binding or _iam_policy.
+resource "google_storage_bucket_iam_member" "api_assets" {
+  bucket = google_storage_bucket.assets.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
+###############################################################################
+# External CI ops SA bindings (when manage_github_oidc = false)
+###############################################################################
+
+resource "google_project_iam_member" "external_ops_run" {
+  count = !var.manage_github_oidc && nonsensitive(var.ops_service_account_email) != "" ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/run.developer"
+  member  = "serviceAccount:${nonsensitive(var.ops_service_account_email)}"
+}
+
+resource "google_project_iam_member" "external_ops_artifacts" {
+  count = !var.manage_github_oidc && nonsensitive(var.ops_service_account_email) != "" ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/artifactregistry.writer"
+  member  = "serviceAccount:${nonsensitive(var.ops_service_account_email)}"
+}
+
+resource "google_service_account_iam_member" "external_ops_act_as_api" {
+  count = !var.manage_github_oidc && nonsensitive(var.ops_service_account_email) != "" ? 1 : 0
+
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${nonsensitive(var.ops_service_account_email)}"
+}

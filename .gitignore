@@ -67,3 +67,11 @@ upload
 *.sql
 !packages/db/src/migrations/*.sql
 !apps/api/docker/postgres-init/*.sql
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan

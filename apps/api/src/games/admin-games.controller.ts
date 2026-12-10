@@ -1,5 +1,6 @@
 import {
     BadRequestException,
+    Body,
     Controller,
     Get,
     HttpCode,
@@ -25,12 +26,13 @@ import { Roles } from '../users/roles.decorator'
 import { RolesGuard } from '../users/roles.guard'
 import type { User } from '../users/user.types'
 import { GamesImportDto } from './dto/games-import.dto'
+import { FinalizeMusicUploadDto, RequestMusicUploadUrlsDto } from './dto/music-upload.dto'
 import type { GameDetail } from './game.types'
 import { IgdbHttpService } from './http/igdb.http.service'
 import { GameAlbumsRepository } from './repositories/game-albums.repository'
 import { GameToMusicsRepository } from './repositories/game-to-musics.repository'
 import { GamesRepository } from './repositories/games.repository'
-import { GamesService } from './services/games.service'
+import { CreateMusicUploadSessionResult, GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -149,6 +151,41 @@ export class AdminGamesController {
         for (const album of albums) {
             await this.gameAlbumsRepository.deleteWithCoverCleanup(album.id)
         }
+    }
+
+    @Roles(Role.Admin, Role.SuperAdmin)
+    @Post(':slug/musics/upload-urls')
+    @HttpCode(200)
+    async requestMusicUploadUrls(
+        @Param('slug') slug: string,
+        @Body() body: RequestMusicUploadUrlsDto,
+        @Req() request: Request,
+    ): Promise<CreateMusicUploadSessionResult> {
+        const user = request.user as User
+        const game = await this.gamesRepository.findBySlug(slug)
+        if (game === null) {
+            throw new NotFoundException()
+        }
+
+        return this.gamesService.createMusicUploadSession(game, body.files, user)
+    }
+
+    @Roles(Role.Admin, Role.SuperAdmin)
+    @Post(':slug/musics/finalize')
+    @HttpCode(200)
+    async finalizeMusicUpload(
+        @Param('slug') slug: string,
+        @Body() body: FinalizeMusicUploadDto,
+        @Req() request: Request,
+    ): Promise<GameDetail> {
+        const user = request.user as User
+        const game = await this.gamesRepository.findBySlug(slug)
+        if (game === null) {
+            throw new NotFoundException()
+        }
+
+        await this.gamesService.finalizeMusicUploadSession(game, body.uploadId, user)
+        return this.gamesService.getGameWithMusics(game.slug)
     }
 
     @Roles(Role.Admin, Role.SuperAdmin)
