@@ -1,0 +1,143 @@
+name: Infra power (prod)
+
+# Required Reviewers on environment: prod blocks unattended schedule runs.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to do'
+        type: choice
+        options: ['status', 'stop', 'start']
+        default: 'status'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: infra-power-prod
+  cancel-in-progress: false
+
+env:
+  SQL_INSTANCE: vgmq-prod-postgres
+  VM_NAME: vgmq-prod-redis
+
+jobs:
+  power:
+    name: ${{ inputs.action || 'status' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Authenticate to GCP
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_OPS_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Resolve configuration
+        id: cfg
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+          GCP_ZONE: ${{ vars.GCP_ZONE || 'europe-west1-b' }}
+          ACTION: ${{ inputs.action || 'status' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GCP_PROJECT_ID" ]; then
+            echo "::error::GCP_PROJECT_ID variable is empty"
+            exit 1
+          fi
+          {
+            echo "project=$GCP_PROJECT_ID"
+            echo "region=$GCP_REGION"
+            echo "zone=$GCP_ZONE"
+            echo "action=$ACTION"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Stop
+        if: steps.cfg.outputs.action == 'stop'
+        env:
+          PROJECT: ${{ steps.cfg.outputs.project }}
+          ZONE: ${{ steps.cfg.outputs.zone }}
+        run: |
+          set -euo pipefail
+
+          echo "::group::Cloud SQL $SQL_INSTANCE"
+          gcloud sql instances patch "$SQL_INSTANCE" \
+            --project "$PROJECT" \
+            --activation-policy NEVER \
+            --quiet
+          echo "::endgroup::"
+
+          echo "::group::Redis VM $VM_NAME"
+          gcloud compute instances stop "$VM_NAME" \
+            --project "$PROJECT" \
+            --zone "$ZONE" \
+            --quiet
+          echo "::endgroup::"
+
+      - name: Start
+        if: steps.cfg.outputs.action == 'start'
+        env:
+          PROJECT: ${{ steps.cfg.outputs.project }}
+          ZONE: ${{ steps.cfg.outputs.zone }}
+        run: |
+          set -euo pipefail
+
+          echo "::group::Redis VM $VM_NAME"
+          gcloud compute instances start "$VM_NAME" \
+            --project "$PROJECT" \
+            --zone "$ZONE" \
+            --quiet
+          echo "::endgroup::"
+
+          echo "::group::Cloud SQL $SQL_INSTANCE"
+          gcloud sql instances patch "$SQL_INSTANCE" \
+            --project "$PROJECT" \
+            --activation-policy ALWAYS \
+            --quiet
+          echo "::endgroup::"
+
+      - name: Status
+        if: always() && steps.auth.outcome == 'success' && steps.cfg.outcome == 'success'
+        env:
+          PROJECT: ${{ steps.cfg.outputs.project }}
+          REGION: ${{ steps.cfg.outputs.region }}
+          ZONE: ${{ steps.cfg.outputs.zone }}
+        run: |
+          set -euo pipefail
+
+          {
+            echo "### Prod infra state"
+            echo
+            echo "| Resource | State |"
+            echo "| --- | --- |"
+
+            SQL_STATE="$(gcloud sql instances describe "$SQL_INSTANCE" \
+              --project "$PROJECT" \
+              --format='value(settings.activationPolicy)')"
+            echo "| Cloud SQL \`$SQL_INSTANCE\` | \`$SQL_STATE\` (ALWAYS = running, NEVER = stopped) |"
+
+            VM_STATE="$(gcloud compute instances describe "$VM_NAME" \
+              --project "$PROJECT" \
+              --zone "$ZONE" \
+              --format='value(status)')"
+            echo "| Redis VM \`$VM_NAME\` | \`$VM_STATE\` |"
+
+            echo
+            echo "Cloud Run services (min_instances = 0, so idle costs nothing):"
+            echo
+            echo '```'
+            gcloud run services list \
+              --project "$PROJECT" \
+              --region "$REGION" \
+              --format='table(metadata.name, status.url)' 2>/dev/null || echo "(none)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,232 @@
+name: Terraform (prod)
+
+on:
+  push:
+    tags:
+      - 'infra@v*'
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'plan only, or plan then apply'
+        type: choice
+        options: ['plan', 'apply']
+        default: 'plan'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: terraform-prod-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: '0'
+
+jobs:
+  validate:
+    name: Validate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: infra/prod
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.14.4
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive ..
+
+      - name: Init (offline)
+        run: terraform init -backend=false
+
+      - name: Validate
+        run: terraform validate
+
+  plan:
+    name: Plan
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+
+    defaults:
+      run:
+        working-directory: infra/prod
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.14.4
+          terraform_wrapper: false
+
+      - name: Write tfvars
+        env:
+          PROD_TFVARS: ${{ secrets.PROD_TFVARS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROD_TFVARS" ]; then
+            echo "::error::PROD_TFVARS secret is empty"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$PROD_TFVARS" > ci.auto.tfvars
+
+      - name: Init
+        env:
+          GCP_TFSTATE_BUCKET: ${{ vars.GCP_TFSTATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GCP_TFSTATE_BUCKET" ]; then
+            echo "::error::GCP_TFSTATE_BUCKET variable is empty"
+            exit 1
+          fi
+          terraform init -backend-config="bucket=$GCP_TFSTATE_BUCKET"
+
+      - name: Format check
+        run: terraform fmt -check -recursive ..
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -out=tfplan -detailed-exitcode
+          code=$?
+          set -e
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -eq 1 ] && exit 1
+          terraform show -no-color tfplan > plan.txt
+          exit 0
+
+      - name: Publish plan summary
+        if: always() && steps.plan.outputs.exitcode != ''
+        env:
+          EXITCODE: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          {
+            case "$EXITCODE" in
+              0) echo "### No changes — infrastructure matches the configuration" ;;
+              1) echo "### Plan failed" ;;
+              2) echo "### Changes to apply" ;;
+            esac
+            if [ -f plan.txt ]; then
+              echo
+              echo '```terraform'
+              head -c 900000 plan.txt
+              echo
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply
+    # Independent of `plan` so Required Reviewers on `prod` only prompts once.
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply'
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+
+    defaults:
+      run:
+        working-directory: infra/prod
+
+    steps:
+      - name: Verify infra tag
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/tags/infra@v* ]]; then
+            echo "::error::Apply must run from an infra@v* tag (got '$GITHUB_REF')"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.14.4
+          terraform_wrapper: false
+
+      - name: Write tfvars
+        env:
+          PROD_TFVARS: ${{ secrets.PROD_TFVARS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROD_TFVARS" ]; then
+            echo "::error::PROD_TFVARS secret is empty"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$PROD_TFVARS" > ci.auto.tfvars
+
+      - name: Init
+        env:
+          GCP_TFSTATE_BUCKET: ${{ vars.GCP_TFSTATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GCP_TFSTATE_BUCKET" ]; then
+            echo "::error::GCP_TFSTATE_BUCKET variable is empty"
+            exit 1
+          fi
+          terraform init -backend-config="bucket=$GCP_TFSTATE_BUCKET"
+
+      - name: Format check
+        run: terraform fmt -check -recursive ..
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Plan and apply
+        run: |
+          set -euo pipefail
+          terraform plan -out=tfplan
+          terraform apply -auto-approve tfplan
+
+      - name: Outputs
+        run: |
+          {
+            echo "### Applied \`${GITHUB_REF_NAME}\`"
+            echo
+            echo '```'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

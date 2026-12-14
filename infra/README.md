@@ -1,6 +1,6 @@
 # infra — GCP Production Terraform
 
-Single unified Cloud Run service (`vgmq-prod-api`) replacing SSH deployment while keeping `apps/web` on GitHub Pages (`ng deploy`).
+Single unified Cloud Run service (`vgmq-prod-api`) replacing SSH deployment, with `apps/web` deploying to Cloudflare Pages via `deploy-front.yml` (`pnpm run deploy:web` kept as legacy fallback until DNS cutover).
 
 ```
 infra/
@@ -56,3 +56,38 @@ terraform plan
    (`apps/api` requires `PATREON_CLIENT_SECRET`, `PATREON_CLIENT_ID`, `VGMQ_CLIENT_URL`, and `PUBLIC_S3_*`/`CLIPS_S3_*` when S3 drivers are active to boot.)
 4. Add secret names to `enabled_external_secrets` and re-apply.
 5. Enable `pg_trgm` once on Cloud SQL (`CREATE EXTENSION IF NOT EXISTS pg_trgm;`), push Drizzle schema via `cloud-sql-proxy`, then set `api_public_url` and re-apply to enable Google OAuth callback & Cloud Scheduler jobs.
+
+## GitHub Actions Setup
+
+Create a **`prod`** Environment in GitHub (`Settings -> Environments -> prod`):
+
+- **Required reviewers:** enable at least one reviewer (gates `terraform` plan/apply, `infra-power`, `deploy-back`, and `deploy-front`).
+- **Deployment branches and tags:** restrict to `main`, `infra@v*`, `api@v*`, and `web@v*`.
+
+### Environment Secrets (`prod`)
+
+| Secret | Source / Scope |
+| --- | --- |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | `terraform output -raw github_workload_identity_provider` |
+| `GCP_TERRAFORM_SERVICE_ACCOUNT` | `terraform output -raw github_deployer_service_account` |
+| `GCP_OPS_SERVICE_ACCOUNT` | `terraform output -raw github_ops_service_account` |
+| `PROD_TFVARS` | Sync local `terraform.tfvars`: `gh secret set PROD_TFVARS --env prod < infra/prod/terraform.tfvars` |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with `Cloudflare Pages: Edit` |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID |
+
+### Environment Variables (`prod`)
+
+| Variable | Default / Notes |
+| --- | --- |
+| `GCP_PROJECT_ID` | Required (no default) |
+| `GCP_TFSTATE_BUCKET` | Required (no default) |
+| `GCP_REGION` | Optional, defaults to `europe-west1` |
+| `GCP_ZONE` | Optional, defaults to `europe-west1-b` |
+| `GCP_ARTIFACT_REGISTRY_REPO` | Optional, defaults to `vgmq` |
+| `CLOUDFLARE_PAGES_PROJECT` | Optional, defaults to `vgmq` |
+
+### Release Tags
+
+- `infra@vX.Y.Z`: runs `terraform plan` on push; run **Terraform (prod)** manually with `action = apply` from the tag to apply.
+- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, deploys `vgmq-prod-api`, and bumps `apps/api/package.json` on `main`.
+- `web@vX.Y.Z`: builds `apps/web`, deploys `apps/web/dist/browser` to Cloudflare Pages (`--branch=main`), and bumps `apps/web/package.json` on `main`.
