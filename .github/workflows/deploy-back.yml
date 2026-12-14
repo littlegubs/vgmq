@@ -1,0 +1,151 @@
+name: Deploy Back (Cloud Run)
+
+on:
+  push:
+    tags:
+      - 'api@v*'
+
+permissions: {}
+
+concurrency:
+  group: deploy-back-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Parse tag
+        id: tag
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          if [[ ! "$TAG" =~ ^api@v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Tag '$TAG' doesn't match api@vX.Y.Z semver"
+            exit 1
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+
+      - name: Bump app version
+        working-directory: apps/api
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: npm pkg set version="$VERSION"
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_OPS_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        env:
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push
+        id: build
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+          GCP_AR_REPO: ${{ vars.GCP_ARTIFACT_REGISTRY_REPO || 'vgmq' }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GCP_PROJECT_ID" ]; then
+            echo "::error::GCP_PROJECT_ID variable is empty"
+            exit 1
+          fi
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_AR_REPO}/api"
+          docker build \
+            -f apps/api/Dockerfile \
+            -t "$IMAGE:$VERSION" \
+            -t "$IMAGE:latest" \
+            .
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloud Run
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+          IMAGE: ${{ steps.build.outputs.image }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          SERVICE="vgmq-prod-api"
+          if ! gcloud run services describe "$SERVICE" \
+              --project "$GCP_PROJECT_ID" \
+              --region "$GCP_REGION" >/dev/null 2>&1; then
+            echo "::error::Cloud Run service '$SERVICE' does not exist in $GCP_REGION. Run Terraform (prod) first."
+            exit 1
+          fi
+          gcloud run deploy "$SERVICE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --image "$IMAGE:$VERSION" \
+            --quiet
+
+      - name: Summary
+        if: success()
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+          IMAGE: ${{ steps.build.outputs.image }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          SERVICE="vgmq-prod-api"
+          URL="$(gcloud run services describe "$SERVICE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --format='value(status.url)')"
+          {
+            echo "### Deployed \`api\` v$VERSION"
+            echo
+            echo "- service: \`$SERVICE\`"
+            echo "- image: \`$IMAGE:$VERSION\`"
+            echo "- url: $URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit version bump
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3 4 5; do
+            git fetch --depth=1 origin main
+            git reset --hard FETCH_HEAD
+
+            (cd apps/api && npm pkg set version="$VERSION")
+            git add apps/api/package.json
+
+            if git diff --cached --quiet; then
+              echo "main already records api $VERSION, nothing to commit"
+              exit 0
+            fi
+
+            git commit -m "chore(api): bump version to $VERSION [skip ci]"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+
+            echo "main moved while this deploy was running, retrying ($attempt/5)"
+            sleep "$((attempt * 3))"
+          done
+
+          echo "::error::Could not push the api $VERSION bump to main after 5 attempts"
+          exit 1
