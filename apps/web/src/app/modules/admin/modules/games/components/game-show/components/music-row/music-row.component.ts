@@ -1,11 +1,10 @@
-import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectionStrategy } from '@angular/core'
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ChangeDetectionStrategy } from '@angular/core'
 import { GameToMusic, GameToMusicType } from '../../../../../../../../shared/models/game-to-music'
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
 import { DateTime } from 'luxon'
 import { ApiErrorInterface } from '../../../../../../../../shared/models/api-error.interface'
 import { AdminGameHttpService } from '../../../../../../../../core/http/admin-game-http.service'
-import { DomSanitizer, SafeUrl } from '@angular/platform-browser'
 import { ConfirmMusicDeleteDialogComponent } from '../confirm-music-delete-dialog/confirm-music-delete-dialog.component'
 import { MatDialog } from '@angular/material/dialog'
 import { DerivedMusicDialogComponent } from '../derived-music-dialog/derived-music-dialog.component'
@@ -35,7 +34,7 @@ import { LinkDialogComponent } from '../link-dialog/link-dialog.component'
     RouterLink,
   ],
 })
-export class MusicRowComponent implements OnInit {
+export class MusicRowComponent implements OnInit, OnDestroy {
   @Input() gameMusic: GameToMusic
   @Output() remove: EventEmitter<undefined> = new EventEmitter<undefined>()
   edit = false
@@ -43,11 +42,14 @@ export class MusicRowComponent implements OnInit {
   loading = false
   duration?: Date
   formErrorMessage?: string
-  src?: SafeUrl
+  src?: string
   listenLoading = false
   gameToMusicType = GameToMusicType
 
-  constructor(private gameHttpService: AdminGameHttpService, private dom: DomSanitizer, private dialog: MatDialog) {}
+  constructor(
+    private gameHttpService: AdminGameHttpService,
+    private dialog: MatDialog
+  ) {}
 
   ngOnInit(): void {
     this.duration = DateTime.fromSeconds(this.gameMusic.music.duration).toJSDate()
@@ -55,6 +57,12 @@ export class MusicRowComponent implements OnInit {
       title: new FormControl(this.gameMusic.title ?? this.gameMusic.music.title, Validators.required.bind(this)),
       artist: new FormControl(this.gameMusic.artist ?? this.gameMusic.music.artist),
     })
+  }
+
+  ngOnDestroy(): void {
+    if (this.src) {
+      URL.revokeObjectURL(this.src)
+    }
   }
 
   get title(): AbstractControl {
@@ -116,17 +124,15 @@ export class MusicRowComponent implements OnInit {
 
   listen(): void {
     this.listenLoading = true
-    this.gameHttpService.listen(this.gameMusic.id).subscribe((res) => {
-      const reader = new FileReader()
-      reader.onload = (e): void => {
-        this.listenLoading = false
-        const srcUrl = e.target.result
-        if (typeof srcUrl === 'string') {
-          this.src = this.dom.bypassSecurityTrustUrl(srcUrl)
+    this.gameHttpService
+      .listen(this.gameMusic.id)
+      .pipe(finalize(() => (this.listenLoading = false)))
+      .subscribe((res) => {
+        if (this.src) {
+          URL.revokeObjectURL(this.src)
         }
-      }
-      reader.readAsDataURL(res)
-    })
+        this.src = URL.createObjectURL(res)
+      })
   }
 
   addDerivedGame(): void {
