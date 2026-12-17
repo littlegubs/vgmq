@@ -45,11 +45,9 @@ export class ApiInterceptor implements HttpInterceptor {
     } else {
       return request.clone({
         withCredentials: true,
-        ...(!environment.production && {
-          setHeaders: {
-            Authorization: `Bearer ${this.authService.getAccessToken()}`,
-          },
-        }),
+        setHeaders: {
+          Authorization: `Bearer ${this.authService.getAccessToken()}`,
+        },
       })
     }
   }

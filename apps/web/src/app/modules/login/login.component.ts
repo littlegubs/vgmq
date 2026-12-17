@@ -3,7 +3,6 @@ import { FormBuilder, FormGroup, Validators } from '@angular/forms'
 import { Router } from '@angular/router'
 import { AuthHttpService } from '../../core/http/auth.http.service'
 import { finalize } from 'rxjs/operators'
-import { environment } from '../../../environments/environment'
 import { ApiErrorInterface } from '../../shared/models/api-error.interface'
 import { AuthService } from '../../core/services/auth.service'
 import { RecaptchaService } from '../../shared/services/recaptcha.service'
@@ -19,7 +18,6 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
   loginForm: FormGroup
   formErrorMessage: string
   loading = false
-  environment = environment
   subscribers: Subscription[] = []
 
   constructor(
@@ -56,10 +54,8 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (res) => {
           if (res !== null) {
-            if (!environment.production) {
-              this.authService.setAccessTokenCookie(res.accessToken)
-              this.authService.setRefreshTokenCookie(res.refreshToken)
-            }
+            this.authService.setAccessTokenCookie(res.accessToken)
+            this.authService.setRefreshTokenCookie(res.refreshToken)
           }
           const pastedUrl = sessionStorage.getItem('pastedUrl')
           const pastedUrlQueryParamsString = sessionStorage.getItem('pastedUrlQueryParams')

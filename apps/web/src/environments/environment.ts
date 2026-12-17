@@ -6,7 +6,6 @@ export const environment: {
   production: boolean
   apiEndpoint: string
   lobbySocketUrl: string
-  lobbyFileSocketUrl: string
   cookieDomain: string | null
   recaptchaKey: string
   cdnUrl: string
@@ -14,7 +13,6 @@ export const environment: {
   production: false,
   apiEndpoint: 'http://localhost:3000',
   lobbySocketUrl: 'http://localhost:3000',
-  lobbyFileSocketUrl: 'http://localhost:3000',
   cookieDomain: null,
   recaptchaKey: '6LdBsNQeAAAAACf1hlHZv6h5jv_vnWBuafKzGPpT',
   cdnUrl: 'http://localhost:3000/public/',
