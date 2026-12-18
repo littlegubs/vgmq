@@ -25,11 +25,11 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 - [x] **1.1** Review [environment.prod.ts](apps/web/src/environments/environment.prod.ts): confirm `apiEndpoint`, `lobbySocketUrl`, `lobbyFileSocketUrl`, and `cdnUrl`, and decide whether to flip the pre-existing `production: false` flag to `true` before tagging `web@v*`.
 - [x] **1.2** Rename GitHub's default branch `master` -> `main` and merge/push `feat/monorepo` into `main` (required by `prod` branch rules and post-deploy `HEAD:main` version-bump commits).
-- [ ] **1.3** Look up the immutable numeric GitHub repository ID (used in `github_repository_id`):
+- [x] **1.3** Look up the immutable numeric GitHub repository ID (used in `github_repository_id`):
   ```bash
   gh api repos/littlegubs/vgmq --jq '.id'
   ```
-- [ ] **1.4** Check repo branch protection rules on `main`: ensure `github-actions[bot]` (or workflow `GITHUB_TOKEN`) can push `chore(api|web): bump version ... [skip ci]` commits — otherwise disable/adjust the `Commit version bump` step in `deploy-back.yml` / `deploy-front.yml` before tagging.
+- [x] **1.4** Check repo branch protection rules on `main`: ensure `github-actions[bot]` (or workflow `GITHUB_TOKEN`) can push `chore(api|web): bump version ... [skip ci]` commits — otherwise disable/adjust the `Commit version bump` step in `deploy-back.yml` / `deploy-front.yml` before tagging.
 
 ---
 
@@ -216,3 +216,5 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 - **2026-12-17 (Step 1.1):** Confirmed prod URLs in `apps/web/src/environments/environment.prod.ts`, removed unused `lobbyFileSocketUrl` from both `environment.ts` and `environment.prod.ts`, removed the stale `!environment.production` auth guards in `login.component.ts` and `api.interceptor.ts`, and flipped `production: true`.
 - **2026-12-17 (Step 1.2):** Renamed GitHub default branch `master` -> `main`, synced local `main`, replayed `feat/monorepo` onto `main` (`0ea9291`) with linear history while keeping `47fa4a1` (`vgmq-api` history & tags) intact and dropping the duplicate `0b0f6cd` commit, and committed `RELEASE_ROADMAP.md`.
+- **2026-12-18 (Step 1.3):** Recorded immutable GitHub repository ID for Step 2.4 `github_repository_id`.
+- **2026-12-18 (Step 1.4):** Removed `required_pull_request_reviews` from `main` branch protection (keeping force-push and branch-deletion protection enabled) so `github-actions[bot]` can push post-deploy version-bump commits.
