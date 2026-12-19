@@ -14,6 +14,7 @@ locals {
 
   act_as_service_account_ids = {
     api       = google_service_account.api.name
+    realtime  = google_service_account.realtime.name
     redis-vm  = google_service_account.redis_vm.name
     scheduler = google_service_account.scheduler.name
   }
@@ -142,6 +143,14 @@ resource "google_service_account_iam_member" "ops_act_as_api" {
   count = var.manage_github_oidc ? 1 : 0
 
   service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ops[0].email}"
+}
+
+resource "google_service_account_iam_member" "ops_act_as_realtime" {
+  count = var.manage_github_oidc ? 1 : 0
+
+  service_account_id = google_service_account.realtime.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.ops[0].email}"
 }

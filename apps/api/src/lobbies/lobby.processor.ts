@@ -25,7 +25,6 @@ import { LobbyStateRepository } from './redis/lobby-state.repository'
 import { LobbyMusicLoaderService } from './services/lobby-music-loader.service'
 import { LobbyStatService } from './services/lobby-stat.service'
 import { LobbyUserService } from './services/lobby-user.service'
-import { LobbyService } from './services/lobby.service'
 
 const FFMPEG_TIMEOUT_MS = 45_000
 
@@ -37,7 +36,6 @@ export class LobbyProcessor extends WorkerHost {
         private readonly gameToMusicsRepository: GameToMusicsRepository,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         private readonly lobbyUserService: LobbyUserService,
-        private readonly lobbyService: LobbyService,
         private readonly userService: UsersService,
         @Inject(PRIVATE_STORAGE) private readonly privateStorageService: StorageService,
         @Inject(CLIPS_STORAGE) private readonly clipsStorageService: StorageService,
@@ -189,7 +187,6 @@ export class LobbyProcessor extends WorkerHost {
         }
         if (lobby.status === LobbyStatuses.Buffering) {
             await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-            await this.lobbyService.broadcastLobbyList()
         }
 
         const url = await this.privateStorageService.getPublicUrl(lobbyMusic.musicFilePath)
@@ -384,7 +381,6 @@ export class LobbyProcessor extends WorkerHost {
 
                 await this.lobbyGateway.sendLobbyUsers(lobby.code)
                 await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-                await this.lobbyService.broadcastLobbyList()
                 this.logger.debug(`will call playMusicForced for lobby ${lobby.code}`)
 
                 await this.lobbyQueue
@@ -456,7 +452,6 @@ export class LobbyProcessor extends WorkerHost {
         await this.lobbyGateway.sendLobbyUsers(lobby.code)
         this.lobbyGateway.playMusic(lobbyMusic)
         await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-        await this.lobbyService.broadcastLobbyList()
 
         this.logger.debug(`will call revealAnswer for lobby ${lobby.code}`)
         await this.lobbyQueue
@@ -521,7 +516,6 @@ export class LobbyProcessor extends WorkerHost {
                 activeJobId: null,
             }))
             await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-            await this.lobbyService.broadcastLobbyList()
             return
         }
 
@@ -558,7 +552,6 @@ export class LobbyProcessor extends WorkerHost {
         await this.lobbyGateway.sendLobbyUsers(lobby.code)
         await this.lobbyGateway.sendUpdateToRoom(lobby.code)
         this.lobbyGateway.sendAnswer(currentLobbyMusic)
-        await this.lobbyService.broadcastLobbyList()
 
         const musicCount = await this.lobbyStateRepository.countMusics(lobby.code)
         if (
@@ -654,7 +647,6 @@ export class LobbyProcessor extends WorkerHost {
         await this.lobbyGateway.sendLobbyUsers(lobby.code, lobbyUsers)
         await this.lobbyGateway.sendResultData(lobby.code)
         await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-        await this.lobbyService.broadcastLobbyList()
     }
 
     async restart(job: Job<LobbyJobData>): Promise<void> {
@@ -702,7 +694,6 @@ export class LobbyProcessor extends WorkerHost {
 
         await this.lobbyGateway.sendLobbyUsers(lobbyCode)
         this.lobbyGateway.sendLobbyReset(stillExists, 0)
-        await this.lobbyService.broadcastLobbyList()
     }
 
     private async resetUserState(lobbyCode: string): Promise<void> {

@@ -12,7 +12,7 @@ export const environment: {
 } = {
   production: true,
   apiEndpoint: 'https://api.videogamemusicquiz.com',
-  lobbySocketUrl: 'https://api.videogamemusicquiz.com',
+  lobbySocketUrl: 'https://ws.videogamemusicquiz.com',
   cookieDomain: null,
   recaptchaKey: '6Lc24fYeAAAAALMn6_cL8_aQhqSArgHTtDyfhcVL',
   cdnUrl: 'https://d21q1u5ful1krp.cloudfront.net/',

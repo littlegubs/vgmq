@@ -5,22 +5,27 @@ import { NestFactory } from '@nestjs/core'
 import { useContainer } from 'class-validator'
 import { Logger, LoggerErrorInterceptor } from 'nestjs-pino'
 
+import { getAppMode, isRealtimeModeEnabled } from './app-mode'
 import { AppModule } from './app.module'
 import { exceptionPipe } from './exception.pipe'
 import { RedisIoAdapter } from './redis-adapter'
 import compression from 'compression'
 
 async function bootstrap(): Promise<void> {
+    const appMode = getAppMode()
     const app = await NestFactory.create(AppModule, { bufferLogs: true })
 
     const configService = app.get(ConfigService)
-    const redisIoAdapter = new RedisIoAdapter(app, configService)
-    await redisIoAdapter.connectToRedis()
-    app.useWebSocketAdapter(redisIoAdapter)
+    if (isRealtimeModeEnabled(appMode)) {
+        const redisIoAdapter = new RedisIoAdapter(app, configService)
+        await redisIoAdapter.connectToRedis()
+        app.useWebSocketAdapter(redisIoAdapter)
+    }
 
     app.useGlobalPipes(exceptionPipe)
     useContainer(app.select(AppModule), { fallbackOnErrors: true })
-    app.useLogger(app.get(Logger))
+    const logger = app.get(Logger)
+    app.useLogger(logger)
     app.useGlobalInterceptors(new LoggerErrorInterceptor())
     app.use(compression())
 
@@ -42,6 +47,7 @@ async function bootstrap(): Promise<void> {
 
     app.enableShutdownHooks()
     await app.listen(port)
+    logger.log(`Listening on port ${port} (APP_MODE=${appMode})`)
 }
 
 void bootstrap()

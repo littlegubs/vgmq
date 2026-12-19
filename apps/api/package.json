@@ -42,6 +42,7 @@
         "@nestjs/serve-static": "12.1.1",
         "@nestjs/websockets": "12.6.0",
         "@socket.io/redis-adapter": "8.3.0",
+        "@socket.io/redis-emitter": "5.1.0",
         "@vgmq/db": "workspace:*",
         "axios": "1.21.1",
         "bcrypt": "6.0.0",

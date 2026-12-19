@@ -53,7 +53,6 @@ import { LobbyStateRepository } from './redis/lobby-state.repository'
 import { LobbyMusicLoaderService } from './services/lobby-music-loader.service'
 import { LobbyStatService } from './services/lobby-stat.service'
 import { LobbyUserService } from './services/lobby-user.service'
-import { LobbyService } from './services/lobby.service'
 import { AuthenticatedSocket, WSAuthMiddleware } from './socket-middleware'
 
 export function getHintModeGameNames(
@@ -79,8 +78,6 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         private readonly lobbyMusicLoaderService: LobbyMusicLoaderService,
         @Inject(forwardRef(() => LobbyUserService))
         private readonly lobbyUserService: LobbyUserService,
-        @Inject(forwardRef(() => LobbyService))
-        private readonly lobbyService: LobbyService,
         private readonly jwtService: JwtService,
         private readonly userService: UsersService,
         private readonly lobbyStatService: LobbyStatService,
@@ -243,7 +240,6 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         }
 
         this.server.to(lobby.code).emit('lobbyUser', toLobbyUserDto(lobbyUser))
-        await this.lobbyService.broadcastLobbyList()
 
         return
     }
@@ -261,7 +257,6 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
             throw new WsException('Not found')
         }
         await this.sendUpdateToRoom(lobby.code)
-        await this.lobbyService.broadcastLobbyList()
         await this.lobbyMusicLoaderService.loadMusics(lobby)
     }
 

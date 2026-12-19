@@ -1,7 +1,8 @@
 import { HttpModule } from '@nestjs/axios'
 import { BullModule } from '@nestjs/bullmq'
-import { Module } from '@nestjs/common'
+import { Module, type ModuleMetadata } from '@nestjs/common'
 
+import { type AppMode, getAppMode, isHttpModeEnabled, isRealtimeModeEnabled } from '../app-mode'
 import { DiscordModule } from '../discord/discord.module'
 import { FilesRepository } from '../files/files.repository'
 import { AdminGamesController } from './admin-games.controller'
@@ -21,49 +22,57 @@ import { GameToMusicsService } from './services/game-to-musics.service'
 import { GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
 
-@Module({
-    controllers: [
-        AdminGamesController,
-        GamesController,
-        GameToMusicController,
-        WebhookController,
-        GameAlbumController,
-    ],
-    imports: [
-        HttpModule,
-        DiscordModule,
-        BullModule.registerQueue({
-            name: 'igdbWebhook',
-        }),
-        BullModule.registerQueue({
-            name: 'game',
-        }),
-    ],
-    providers: [
-        FilesRepository,
-        GamesRepository,
-        GameAlbumsRepository,
-        GameToMusicsRepository,
-        TaxonomiesRepository,
-        AlternativeNamesRepository,
-        GamesService,
-        IgdbService,
-        IgdbHttpService,
-        GameToMusicsService,
-        IgdbWebhookProcessor,
-        GameProcessor,
-    ],
-    exports: [
-        FilesRepository,
-        GamesRepository,
-        GameAlbumsRepository,
-        GameToMusicsRepository,
-        TaxonomiesRepository,
-        AlternativeNamesRepository,
-        GamesService,
-        GameToMusicsService,
-        IgdbService,
-        IgdbHttpService,
-    ],
-})
+export function buildGamesModuleMetadata(mode: AppMode): ModuleMetadata {
+    const httpEnabled = isHttpModeEnabled(mode)
+    const realtimeEnabled = isRealtimeModeEnabled(mode)
+
+    return {
+        controllers: httpEnabled
+            ? [
+                  AdminGamesController,
+                  GamesController,
+                  GameToMusicController,
+                  WebhookController,
+                  GameAlbumController,
+              ]
+            : [],
+        imports: [
+            HttpModule,
+            DiscordModule,
+            BullModule.registerQueue({
+                name: 'igdbWebhook',
+            }),
+            BullModule.registerQueue({
+                name: 'game',
+            }),
+        ],
+        providers: [
+            FilesRepository,
+            GamesRepository,
+            GameAlbumsRepository,
+            GameToMusicsRepository,
+            TaxonomiesRepository,
+            AlternativeNamesRepository,
+            GamesService,
+            IgdbService,
+            IgdbHttpService,
+            GameToMusicsService,
+            ...(realtimeEnabled ? [IgdbWebhookProcessor, GameProcessor] : []),
+        ],
+        exports: [
+            FilesRepository,
+            GamesRepository,
+            GameAlbumsRepository,
+            GameToMusicsRepository,
+            TaxonomiesRepository,
+            AlternativeNamesRepository,
+            GamesService,
+            GameToMusicsService,
+            IgdbService,
+            IgdbHttpService,
+        ],
+    }
+}
+
+@Module(buildGamesModuleMetadata(getAppMode()))
 export class GamesModule {}

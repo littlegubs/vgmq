@@ -3,13 +3,12 @@ import { Controller, Get, UseGuards } from '@nestjs/common'
 import { Job, Queue } from 'bullmq'
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { LobbyGateway } from '../lobbies/lobby.gateway'
+import { LobbyEmitterService } from '../lobbies/lobby-emitter.service'
 import { PUBLIC_LOBBY_CODES } from '../lobbies/redis/lobby-redis.keys'
 import { LobbyStatuses } from '../lobbies/redis/lobby-redis.types'
 import { LobbyStateRepository } from '../lobbies/redis/lobby-state.repository'
 import { LobbyStatService } from '../lobbies/services/lobby-stat.service'
 import { LobbyUserService } from '../lobbies/services/lobby-user.service'
-import { LobbyService } from '../lobbies/services/lobby.service'
 import { Role } from '../users/role.enum'
 import { Roles } from '../users/roles.decorator'
 import { RolesGuard } from '../users/roles.guard'
@@ -20,9 +19,8 @@ export class SystemController {
     constructor(
         private readonly lobbyStateRepository: LobbyStateRepository,
         private readonly lobbyUserService: LobbyUserService,
-        private readonly lobbyService: LobbyService,
         private readonly lobbyStatService: LobbyStatService,
-        private readonly lobbyGateway: LobbyGateway,
+        private readonly lobbyEmitter: LobbyEmitterService,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
     ) {}
 
@@ -67,9 +65,8 @@ export class SystemController {
                 activeJobId: null,
                 gameSeq: (current.gameSeq ?? 0) + 1,
             }))
-            this.lobbyGateway.sendLobbyClosed(code)
+            this.lobbyEmitter.sendLobbyClosed(code)
         }
-        await this.lobbyService.broadcastLobbyList()
     }
 
     @Roles(Role.SuperAdmin)

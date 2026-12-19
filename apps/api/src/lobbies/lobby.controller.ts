@@ -26,7 +26,7 @@ import { ModerationService } from '../utils/moderation.service'
 import { LobbyCreateDto } from './dto/lobby-create.dto'
 import { LobbySearchDto } from './dto/lobby-search.dto'
 import { LobbyReportsRepository } from './lobby-reports.repository'
-import { LobbyGateway } from './lobby.gateway'
+import { LobbyEmitterService } from './lobby-emitter.service'
 import { LobbyDto, LobbyListDto, LobbyUserRole } from './redis/lobby-redis.types'
 import { LobbyStateRepository } from './redis/lobby-state.repository'
 import { LobbyService } from './services/lobby.service'
@@ -38,7 +38,7 @@ export class LobbyController {
         private readonly lobbyStateRepository: LobbyStateRepository,
         private readonly lobbyService: LobbyService,
         private readonly gamesRepository: GamesRepository,
-        private readonly lobbyGateway: LobbyGateway,
+        private readonly lobbyEmitter: LobbyEmitterService,
         private readonly moderationService: ModerationService,
         private readonly lobbyReportsRepository: LobbyReportsRepository,
         private readonly usersRepository: UsersRepository,
@@ -89,7 +89,7 @@ export class LobbyController {
         const lobbies = await this.lobbyStateRepository.getAllLobbies()
 
         for (const lobby of lobbies) {
-            this.lobbyGateway.emitChat(lobby.code, null, data.message)
+            this.lobbyEmitter.emitChat(lobby.code, null, data.message)
         }
     }
 

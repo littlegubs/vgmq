@@ -149,7 +149,6 @@ export class LobbyMusicLoaderService {
                 status: LobbyStatuses.Waiting,
             }))
             await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-            await this.lobbyService.broadcastLobbyList()
             throw new InternalServerErrorException()
         }
 
@@ -525,7 +524,6 @@ export class LobbyMusicLoaderService {
             }))
             await this.lobbyGateway.sendUpdateToRoom(lobby.code)
             this.lobbyGateway.sendLobbyToast(lobby.code, 'No music were found!')
-            await this.lobbyService.broadcastLobbyList()
             return
         }
 
@@ -535,7 +533,6 @@ export class LobbyMusicLoaderService {
             status: LobbyStatuses.Playing,
             gameSeq: (current.gameSeq ?? 0) + 1,
         }))
-        await this.lobbyService.broadcastLobbyList()
         await this.lobbyQueue.add('bufferMusic', {
             lobbyCode: lobby.code,
             gameSeq: updated?.gameSeq ?? lobby.gameSeq + 1,

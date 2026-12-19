@@ -4,8 +4,7 @@ import { GameToMusicsRepository } from '../../games/repositories/game-to-musics.
 import { TaxonomiesRepository } from '../../games/repositories/taxonomies.repository'
 import type { User } from '../../users/user.types'
 import { LobbyCreateDto } from '../dto/lobby-create.dto'
-import { LobbyListGateway } from '../lobby-list.gateway'
-import { LobbyGateway } from '../lobby.gateway'
+import { LobbyEmitterService } from '../lobby-emitter.service'
 import { generateLobbySessionId, PUBLIC_LOBBY_CODES } from '../redis/lobby-redis.keys'
 import { toLobbyDto, toLobbyListDto } from '../redis/lobby-redis.serializers'
 import {
@@ -27,10 +26,9 @@ import { LobbyUserService } from './lobby-user.service'
 export class LobbyService {
     constructor(
         private readonly lobbyStateRepository: LobbyStateRepository,
-        private readonly lobbyListGateway: LobbyListGateway,
+        private readonly lobbyEmitter: LobbyEmitterService,
         private readonly gameToMusicsRepository: GameToMusicsRepository,
         private readonly taxonomiesRepository: TaxonomiesRepository,
-        @Inject(forwardRef(() => LobbyGateway)) private readonly lobbyGateway: LobbyGateway,
         @Inject(forwardRef(() => LobbyUserService))
         private readonly lobbyUserService: LobbyUserService,
     ) {}
@@ -74,11 +72,6 @@ export class LobbyService {
 
     async findByName(query: string): Promise<LobbyListDto[]> {
         return this.getLobbyListDtos(query)
-    }
-
-    async broadcastLobbyList(): Promise<void> {
-        const list = await this.getLobbyListDtos('')
-        this.lobbyListGateway.sendLobbyList(list)
     }
 
     async create(data: LobbyCreateDto, user: User): Promise<LobbyDto> {
@@ -169,7 +162,6 @@ export class LobbyService {
             rev: 0,
         }
         await this.lobbyStateRepository.saveUser(hostUser, true)
-        await this.broadcastLobbyList()
 
         return toLobbyDto(lobby, 0)
     }
@@ -216,8 +208,7 @@ export class LobbyService {
             themeFilters,
         }))
 
-        await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-        await this.broadcastLobbyList()
+        await this.lobbyEmitter.sendUpdateToRoom(lobby.code)
     }
 
     private handleDifficulties(data: LobbyCreateDto['difficulty']): LobbyDifficulties[] {

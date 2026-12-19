@@ -13,7 +13,6 @@ import { AnonymousComponent } from './core/theme/home/anonymous/anonymous.compon
 import { HomeModule } from './modules/home/home.module'
 import { LoggedInComponent } from './core/theme/home/logged-in/logged-in.component'
 import { LoginModule } from './modules/login/login.module'
-import { LobbyListSocket } from './core/socket/lobby-list.socket'
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async'
 import { OauthModule } from './modules/oauth/oauth.module'
 import { MaintenanceComponent } from './core/theme/home/maintenance/maintenance.component'
@@ -38,7 +37,6 @@ import { MaintenanceComponent } from './core/theme/home/maintenance/maintenance.
       multi: true,
     },
     LobbySocket,
-    LobbyListSocket,
     provideAnimationsAsync(),
     provideHttpClient(withXhr(), withInterceptorsFromDi()),
   ],

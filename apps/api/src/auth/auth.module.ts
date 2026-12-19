@@ -5,6 +5,7 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 
 import { LobbyStateModule } from '../lobbies/redis/lobby-state.module'
+import { isHttpModeEnabled } from '../app-mode'
 import { UserExistsRule } from '../users/unique.validator'
 import { UsersModule } from '../users/users.module'
 import { AuthController } from './auth.controller'
@@ -16,7 +17,7 @@ import { JwtStrategy } from './strategies/jwt.strategy'
 import { WsStrategy } from './strategies/ws.strategy'
 
 @Module({
-    controllers: [AuthController],
+    controllers: isHttpModeEnabled() ? [AuthController] : [],
     imports: [
         PassportModule.register({
             defaultStrategy: 'jwt',

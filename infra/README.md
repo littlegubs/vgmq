@@ -1,6 +1,6 @@
 # infra — GCP Production Terraform
 
-Single unified Cloud Run service (`vgmq-prod-api`) replacing SSH deployment, with `apps/web` deploying to Cloudflare Pages via `deploy-front.yml` (`pnpm run deploy:web` kept as legacy fallback until DNS cutover).
+Split Cloud Run backend (`vgmq-prod-api` for HTTP/Admin + `vgmq-prod-realtime` for Socket.IO/BullMQ, built from the same `apps/api` Docker image) replacing SSH deployment, with `apps/web` deploying to Cloudflare Pages via `deploy-front.yml` (`pnpm run deploy:web` kept as legacy fallback until DNS cutover).
 
 ```
 infra/
@@ -9,16 +9,17 @@ infra/
 └── prod/                       production root module
 ```
 
-| Resource          | File                   | Notes                                                       |
-| ----------------- | ---------------------- | ----------------------------------------------------------- |
-| Cloud Run API     | `cloud-run.tf`         | `vgmq-prod-api` (`cpu_idle = false`, sticky sessions, 3600s) |
-| Postgres          | `sql.tf`               | Cloud SQL Postgres 16, private IP only, EU backups + PITR   |
-| Redis             | `redis-vm.tf`          | COS VM (`redis:8-alpine`), persistent AOF disk, no public IP |
-| Assets Bucket     | `storage.tf`           | Adopted via `import.sh`; CORS enabled for signed MP3 PUTs   |
-| Clips / Covers    | _not managed_          | AWS S3 + CloudFront (`PUBLIC_*` & `CLIPS_*`)                |
-| Secrets           | `secrets.tf`           | Generated DB/Redis/JWT; container-only external secrets     |
-| Cloud Scheduler   | `scheduler.tf`         | 2 OIDC jobs (`/admin/system/cron/{afk,daily}`)              |
-| GitHub OIDC       | `github-oidc.tf`       | Locked to `repository_id` + `environment = prod`, split SAs |
+| Resource          | File                   | Notes                                                                 |
+| ----------------- | ---------------------- | --------------------------------------------------------------------- |
+| Cloud Run API     | `cloud-run.tf`         | `vgmq-prod-api` (`APP_MODE=http`, `cpu_idle = true`, `1 vCPU / 1 GiB`) |
+| Cloud Run WS      | `cloud-run.tf`         | `vgmq-prod-realtime` (`APP_MODE=realtime`, `cpu_idle = false`, `1 vCPU / 1 GiB`, sticky, 3600s) |
+| Postgres          | `sql.tf`               | Cloud SQL Postgres 16, private IP only, EU backups + PITR             |
+| Redis             | `redis-vm.tf`          | COS VM (`redis:8-alpine`), persistent AOF disk, no public IP          |
+| Assets Bucket     | `storage.tf`           | Adopted via `import.sh`; CORS enabled for signed MP3 PUTs             |
+| Clips / Covers    | _not managed_          | AWS S3 / Cloudflare R2 + CDN (`PUBLIC_*` & `CLIPS_*`)                 |
+| Secrets           | `secrets.tf`           | Generated DB/Redis/JWT; container-only external secrets               |
+| Cloud Scheduler   | `scheduler.tf`         | 1 daily OIDC job (`/admin/system/cron/daily`); AFK runs in-process    |
+| GitHub OIDC       | `github-oidc.tf`       | Locked to `repository_id` + `environment = prod`, split SAs           |
 
 ## Public-Repo Security Model
 
@@ -55,7 +56,7 @@ terraform plan
    ```
    (`apps/api` requires `PATREON_CLIENT_SECRET`, `PATREON_CLIENT_ID`, `VGMQ_CLIENT_URL`, and `PUBLIC_S3_*`/`CLIPS_S3_*` when S3 drivers are active to boot.)
 4. Add secret names to `enabled_external_secrets` and re-apply.
-5. Enable `pg_trgm` once on Cloud SQL (`CREATE EXTENSION IF NOT EXISTS pg_trgm;`), push Drizzle schema via `cloud-sql-proxy`, then set `api_public_url` and re-apply to enable Google OAuth callback & Cloud Scheduler jobs.
+5. Enable `pg_trgm` once on Cloud SQL (`CREATE EXTENSION IF NOT EXISTS pg_trgm;`), push Drizzle schema via `cloud-sql-proxy`, map custom domains (`api.videogamemusicquiz.com` -> `vgmq-prod-api`, `ws.videogamemusicquiz.com` -> `vgmq-prod-realtime`), then set `api_public_url` and re-apply to enable Google OAuth callback & the daily Cloud Scheduler job.
 
 ## GitHub Actions Setup
 
@@ -89,5 +90,5 @@ Create a **`prod`** Environment in GitHub (`Settings -> Environments -> prod`):
 ### Release Tags
 
 - `infra@vX.Y.Z`: runs `terraform plan` on push; run **Terraform (prod)** manually with `action = apply` from the tag to apply.
-- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, deploys `vgmq-prod-api`, and bumps `apps/api/package.json` on `main`.
+- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, deploys both `vgmq-prod-api` and `vgmq-prod-realtime`, and bumps `apps/api/package.json` on `main`.
 - `web@vX.Y.Z`: builds `apps/web`, deploys `apps/web/dist/browser` to Cloudflare Pages (`--branch=main`), and bumps `apps/web/package.json` on `main`.

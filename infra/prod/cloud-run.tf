@@ -1,9 +1,13 @@
 ###############################################################################
-# Unified Cloud Run service — vgmq-prod-api
+# Split Cloud Run services — vgmq-prod-api (HTTP) & vgmq-prod-realtime (WS)
 #
-# Runs NestJS HTTP, Socket.IO, and BullMQ workers in a single service.
-# cpu_idle = false + session_affinity = true + max_instances = 1 (scaling > 1
-# is supported via RedisIoAdapter, keep 1 until needed).
+# Both services run the same container image built from apps/api/Dockerfile,
+# differentiated by APP_MODE:
+#   - vgmq-prod-api      (APP_MODE=http,     cpu_idle=true,  1 vCPU / 1 GiB)
+#   - vgmq-prod-realtime (APP_MODE=realtime, cpu_idle=false, 1 vCPU / 1 GiB)
+#
+# HTTP endpoints talk to live sockets via @socket.io/redis-emitter (Redis Pub/Sub).
+# Scaling > 1 on realtime is supported via RedisIoAdapter + Redis/BullMQ state.
 ###############################################################################
 
 locals {
@@ -28,14 +32,14 @@ module "api" {
   network               = google_compute_network.vpc.id
   subnetwork            = google_compute_subnetwork.main.id
 
-  cpu              = "2"
-  memory           = "2Gi"
+  cpu              = "1"
+  memory           = "1Gi"
   min_instances    = 0
   max_instances    = 1
-  concurrency      = 250
-  timeout_seconds  = 3600
-  session_affinity = true
-  cpu_idle         = false
+  concurrency      = 80
+  timeout_seconds  = 300
+  session_affinity = false
+  cpu_idle         = true
 
   env = merge(
     local.log_env,
@@ -45,6 +49,7 @@ module "api" {
     local.scheduler_env,
     local.optional_plain_env,
     {
+      APP_MODE    = "http"
       FFMPEG_PATH = "/usr/bin/ffmpeg"
     },
   )
@@ -58,5 +63,51 @@ module "api" {
     google_secret_manager_secret_iam_member.api,
     google_secret_manager_secret_version.generated,
     google_artifact_registry_repository_iam_member.api_pull,
+  ]
+}
+
+module "realtime" {
+  source = "../modules/cloud-run-service"
+
+  name       = "${local.prefix}-realtime"
+  project_id = var.project_id
+  region     = var.region
+  image      = "${local.image_repo}/api:${var.image_tag}"
+
+  container_port        = local.container_port
+  service_account_email = google_service_account.realtime.email
+  network               = google_compute_network.vpc.id
+  subnetwork            = google_compute_subnetwork.main.id
+
+  cpu              = "1"
+  memory           = "1Gi"
+  min_instances    = 0
+  max_instances    = 1
+  concurrency      = 250
+  timeout_seconds  = 3600
+  session_affinity = true
+  cpu_idle         = false
+
+  env = merge(
+    local.log_env,
+    local.db_env,
+    local.redis_env,
+    local.storage_env,
+    local.optional_plain_env,
+    {
+      APP_MODE    = "realtime"
+      FFMPEG_PATH = "/usr/bin/ffmpeg"
+    },
+  )
+
+  secret_env = local.api_secret_env
+
+  allow_public_access = true
+  labels              = { app = "vgmq", service = "realtime" }
+
+  depends_on = [
+    google_secret_manager_secret_iam_member.realtime,
+    google_secret_manager_secret_version.generated,
+    google_artifact_registry_repository_iam_member.realtime_pull,
   ]
 }

@@ -1,11 +1,13 @@
 ###############################################################################
-# Cloud Scheduler — 2 OIDC jobs replacing the 4 in-process @Cron jobs
-# (stays inside GCP's 3-job free tier; skipped until var.api_public_url is set)
+# Cloud Scheduler — 1 daily OIDC job targeting vgmq-prod-api (cpu_idle = true)
+#
+# AFK lobby cleanup runs in-process on vgmq-prod-realtime (LobbyAfkService) so
+# idle environments never wake up for hourly checks. Skipped until api_public_url
+# is set.
 ###############################################################################
 
 locals {
   schedulers_enabled = var.api_public_url != ""
-  cron_afk_url       = "${var.api_public_url}/admin/system/cron/afk"
   cron_daily_url     = "${var.api_public_url}/admin/system/cron/daily"
 
   scheduler_env = local.schedulers_enabled ? {
@@ -27,33 +29,6 @@ resource "google_cloud_run_service_iam_member" "scheduler_invoker" {
   service  = module.api.name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.scheduler.email}"
-}
-
-resource "google_cloud_scheduler_job" "hourly_afk" {
-  count = local.schedulers_enabled ? 1 : 0
-
-  name             = "${local.prefix}-hourly-afk"
-  description      = "Removes AFK lobby users every hour"
-  region           = var.region
-  schedule         = "0 * * * *"
-  time_zone        = "Etc/UTC"
-  attempt_deadline = "120s"
-
-  retry_config {
-    retry_count = 1
-  }
-
-  http_target {
-    http_method = "POST"
-    uri         = local.cron_afk_url
-
-    oidc_token {
-      service_account_email = google_service_account.scheduler.email
-      audience              = local.cron_afk_url
-    }
-  }
-
-  depends_on = [google_project_service.required]
 }
 
 resource "google_cloud_scheduler_job" "daily_maintenance" {

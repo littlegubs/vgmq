@@ -84,18 +84,22 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          SERVICE="vgmq-prod-api"
-          if ! gcloud run services describe "$SERVICE" \
+          SERVICES=("vgmq-prod-api" "vgmq-prod-realtime")
+          for SERVICE in "${SERVICES[@]}"; do
+            if ! gcloud run services describe "$SERVICE" \
+                --project "$GCP_PROJECT_ID" \
+                --region "$GCP_REGION" >/dev/null 2>&1; then
+              echo "::error::Cloud Run service '$SERVICE' does not exist in $GCP_REGION. Run Terraform (prod) first."
+              exit 1
+            fi
+          done
+          for SERVICE in "${SERVICES[@]}"; do
+            gcloud run deploy "$SERVICE" \
               --project "$GCP_PROJECT_ID" \
-              --region "$GCP_REGION" >/dev/null 2>&1; then
-            echo "::error::Cloud Run service '$SERVICE' does not exist in $GCP_REGION. Run Terraform (prod) first."
-            exit 1
-          fi
-          gcloud run deploy "$SERVICE" \
-            --project "$GCP_PROJECT_ID" \
-            --region "$GCP_REGION" \
-            --image "$IMAGE:$VERSION" \
-            --quiet
+              --region "$GCP_REGION" \
+              --image "$IMAGE:$VERSION" \
+              --quiet
+          done
 
       - name: Summary
         if: success()
@@ -105,17 +109,20 @@ jobs:
           IMAGE: ${{ steps.build.outputs.image }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          SERVICE="vgmq-prod-api"
-          URL="$(gcloud run services describe "$SERVICE" \
+          API_URL="$(gcloud run services describe "vgmq-prod-api" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --format='value(status.url)')"
+          REALTIME_URL="$(gcloud run services describe "vgmq-prod-realtime" \
             --project "$GCP_PROJECT_ID" \
             --region "$GCP_REGION" \
             --format='value(status.url)')"
           {
-            echo "### Deployed \`api\` v$VERSION"
+            echo "### Deployed \`api\` & \`realtime\` v$VERSION"
             echo
-            echo "- service: \`$SERVICE\`"
             echo "- image: \`$IMAGE:$VERSION\`"
-            echo "- url: $URL"
+            echo "- \`vgmq-prod-api\`: $API_URL"
+            echo "- \`vgmq-prod-realtime\`: $REALTIME_URL"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Commit version bump

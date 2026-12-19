@@ -1,5 +1,5 @@
 ###############################################################################
-# Artifact Registry — holds the unified API image (adopted via import.sh)
+# Artifact Registry — holds the shared backend image (adopted via import.sh)
 ###############################################################################
 
 resource "google_artifact_registry_repository" "docker" {
@@ -68,4 +68,11 @@ resource "google_artifact_registry_repository_iam_member" "api_pull" {
   repository = google_artifact_registry_repository.docker.name
   role       = "roles/artifactregistry.reader"
   member     = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "realtime_pull" {
+  location   = google_artifact_registry_repository.docker.location
+  repository = google_artifact_registry_repository.docker.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.realtime.email}"
 }

@@ -8,11 +8,12 @@ locals {
   redis_image_url        = "${local.artifact_registry_host}/${var.project_id}/${local.dockerhub_mirror_repo}/${var.redis_image}"
 
   db_env = {
-    PG_DB_HOST = google_sql_database_instance.postgres.private_ip_address
-    PG_DB_PORT = "5432"
-    PG_DB_NAME = var.sql_database_name
-    PG_DB_USER = var.sql_user
-    PG_DB_SSL  = "false"
+    PG_DB_HOST     = google_sql_database_instance.postgres.private_ip_address
+    PG_DB_PORT     = "5432"
+    PG_DB_NAME     = var.sql_database_name
+    PG_DB_USER     = var.sql_user
+    PG_DB_SSL      = "false"
+    PG_DB_POOL_MAX = "8"
   }
 
   redis_env = {

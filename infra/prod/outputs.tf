@@ -3,9 +3,19 @@ output "api_url" {
   value       = module.api.uri
 }
 
+output "realtime_url" {
+  description = "Cloud Run URL for vgmq-prod-realtime."
+  value       = module.realtime.uri
+}
+
 output "cloud_run_service_name" {
-  description = "Cloud Run service name for CI deploys."
+  description = "Cloud Run HTTP API service name for CI deploys."
   value       = module.api.name
+}
+
+output "realtime_service_name" {
+  description = "Cloud Run WebSocket/BullMQ service name for CI deploys."
+  value       = module.realtime.name
 }
 
 output "postgres_instance_connection_name" {
@@ -39,7 +49,7 @@ output "managed_secrets" {
 }
 
 output "enabled_external_secrets" {
-  description = "External secrets currently mounted into vgmq-prod-api."
+  description = "External secrets currently mounted into vgmq-prod-api and vgmq-prod-realtime."
   value       = var.enabled_external_secrets
 }
 

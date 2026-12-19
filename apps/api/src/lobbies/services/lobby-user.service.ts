@@ -1,14 +1,13 @@
 import { InjectQueue } from '@nestjs/bullmq'
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { Queue } from 'bullmq'
 import dayjs from 'dayjs'
 
+import { LobbyEmitterService } from '../lobby-emitter.service'
 import { LobbyReportsRepository } from '../lobby-reports.repository'
-import { LobbyGateway } from '../lobby.gateway'
 import { LobbyUserRole, LobbyUserStatus, RedisLobbyUser } from '../redis/lobby-redis.types'
 import { LobbyStateRepository } from '../redis/lobby-state.repository'
 import { LobbyStatService } from './lobby-stat.service'
-import { LobbyService } from './lobby.service'
 
 @Injectable()
 export class LobbyUserService {
@@ -17,10 +16,7 @@ export class LobbyUserService {
         private readonly lobbyStatService: LobbyStatService,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         private readonly lobbyReportsRepository: LobbyReportsRepository,
-        @Inject(forwardRef(() => LobbyGateway))
-        private readonly lobbyGateway: LobbyGateway,
-        @Inject(forwardRef(() => LobbyService))
-        private readonly lobbyService: LobbyService,
+        private readonly lobbyEmitter: LobbyEmitterService,
     ) {}
     private readonly logger = new Logger(LobbyUserService.name)
 
@@ -68,13 +64,12 @@ export class LobbyUserService {
         })
 
         if (unlocked) {
-            await this.lobbyGateway.sendUpdateToRoom(lobbyCode)
-            this.lobbyGateway.emitChat(
+            await this.lobbyEmitter.sendUpdateToRoom(lobbyCode)
+            this.lobbyEmitter.emitChat(
                 lobbyCode,
                 null,
                 `Lobby premium features unlocked by ${user.username}`,
             )
-            await this.lobbyService.broadcastLobbyList()
         }
     }
 
@@ -135,8 +130,7 @@ export class LobbyUserService {
         if (sessionId !== null) {
             await this.lobbyStateRepository.deleteMessages(sessionId)
         }
-        this.lobbyGateway.sendLobbyClosed(code)
-        await this.lobbyService.broadcastLobbyList()
+        this.lobbyEmitter.sendLobbyClosed(code)
     }
 
     async checkIfUserIsAFK(): Promise<void> {
@@ -149,6 +143,7 @@ export class LobbyUserService {
                 if (lobbyUser.lastAnswerAt && dayjs(lobbyUser.lastAnswerAt).isBefore(cutoff)) {
                     await this.lobbyStateRepository.removeUser(lobby.code, lobbyUser.userId)
                     await this.handlePlayerDisconnected(lobbyUser)
+                    this.lobbyEmitter.disconnectUser(lobby.code, lobbyUser.userId)
                 }
             }
         }
@@ -170,8 +165,8 @@ export class LobbyUserService {
                 ...current,
                 premium: false,
             }))
-            await this.lobbyGateway.sendUpdateToRoom(lobby.code)
-            this.lobbyGateway.emitChat(lobby.code, null, `Lobby is no longer premium!`)
+            await this.lobbyEmitter.sendUpdateToRoom(lobby.code)
+            this.lobbyEmitter.emitChat(lobby.code, null, `Lobby is no longer premium!`)
         }
 
         if (lobbyUser.role === LobbyUserRole.Host) {
@@ -202,10 +197,9 @@ export class LobbyUserService {
                 ...current,
                 voteSkip: voteSkipCount,
             }))
-            await this.lobbyGateway.sendUpdateToRoom(lobby.code)
+            await this.lobbyEmitter.sendUpdateToRoom(lobby.code)
         }
 
-        await this.lobbyGateway.sendLobbyUsers(lobby.code, lobbyUsers)
-        await this.lobbyService.broadcastLobbyList()
+        await this.lobbyEmitter.sendLobbyUsers(lobby.code, lobbyUsers)
     }
 }

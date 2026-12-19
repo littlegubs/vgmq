@@ -3,10 +3,12 @@ import { User } from '../../shared/models/user'
 import { Lobby } from '../../shared/models/lobby'
 import { LobbyHttpService } from '../../core/http/lobby.http.service'
 import { MatDialog } from '@angular/material/dialog'
-import { firstValueFrom, Subscription } from 'rxjs'
-import { LobbyListSocket } from '../../core/socket/lobby-list.socket'
+import { EMPTY, firstValueFrom, fromEvent, merge, of, Subscription, timer } from 'rxjs'
+import { catchError, exhaustMap, switchMap } from 'rxjs/operators'
 import { EditUsernameDialogComponent } from './components/edit-username-dialog/edit-username-dialog.component'
 import { ProfileHttpService } from '../../core/http/profile.http.service'
+
+const LOBBY_POLL_INTERVAL_MS = 10_000
 
 @Component({
   selector: 'app-home',
@@ -23,23 +25,25 @@ export class HomeComponent implements OnInit, OnDestroy {
   constructor(
     private lobbyHttpService: LobbyHttpService,
     private dialog: MatDialog,
-    private socket: LobbyListSocket,
     private profileHttpService: ProfileHttpService
   ) {}
 
   ngOnDestroy(): void {
     this.subscriptions.forEach((sb) => sb.unsubscribe())
-    this.socket.disconnect()
   }
 
   async ngOnInit(): Promise<void> {
-    this.lobbyHttpService.list().subscribe((res) => {
-      this.publicLobbies = res.filter((lobby) => !lobby.custom)
-      this.customLobbies = res.filter((lobby) => lobby.custom)
-    })
-    this.socket.connect()
+    const polling$ = merge(of(null), fromEvent(document, 'visibilitychange')).pipe(
+      switchMap(() =>
+        document.visibilityState === 'hidden'
+          ? EMPTY
+          : timer(0, LOBBY_POLL_INTERVAL_MS).pipe(
+              exhaustMap(() => this.lobbyHttpService.list().pipe(catchError(() => EMPTY)))
+            )
+      )
+    )
     this.subscriptions = [
-      this.socket.fromEvent('lobbyList').subscribe((res: Lobby[]) => {
+      polling$.subscribe((res: Lobby[]) => {
         this.publicLobbies = res.filter((lobby) => !lobby.custom)
         this.customLobbies = res.filter((lobby) => lobby.custom)
       }),

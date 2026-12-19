@@ -10,6 +10,7 @@ import { Role } from '../../users/role.enum'
 import type { User } from '../../users/user.types'
 import { UsersRepository } from '../../users/users.repository'
 import { UsersService } from '../../users/users.service'
+import { LobbyEmitterService } from '../lobby-emitter.service'
 import { LobbyReport, LobbyReportMessage, ReportStatus } from '../lobby-report.types'
 import { LobbyReportsRepository } from '../lobby-reports.repository'
 import { LobbyGateway } from '../lobby.gateway'
@@ -27,7 +28,6 @@ import { AuthenticatedSocket } from '../socket-middleware'
 import { LobbyMusicLoaderService } from './lobby-music-loader.service'
 import { LobbyStatService } from './lobby-stat.service'
 import { LobbyUserService } from './lobby-user.service'
-import { LobbyService } from './lobby.service'
 
 function makeLobby(overrides: Partial<RedisLobby> = {}): RedisLobby {
     return {
@@ -124,24 +124,20 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 updateUser: vi.fn().mockResolvedValue({ ...player2, role: LobbyUserRole.Host }),
             } as unknown as LobbyStateRepository
 
-            const lobbyGateway = {
+            const lobbyEmitter = {
                 sendLobbyUsers: vi.fn().mockResolvedValue(undefined),
                 sendUpdateToRoom: vi.fn().mockResolvedValue(undefined),
                 emitChat: vi.fn(),
                 sendLobbyClosed: vi.fn(),
-            } as unknown as LobbyGateway
-
-            const lobbyService = {
-                broadcastLobbyList: vi.fn().mockResolvedValue(undefined),
-            } as unknown as LobbyService
+                disconnectUser: vi.fn(),
+            } as unknown as LobbyEmitterService
 
             const service = new LobbyUserService(
                 stateRepo,
                 {} as LobbyStatService,
                 { getJobs: vi.fn().mockResolvedValue([]) } as unknown as Queue,
                 {} as LobbyReportsRepository,
-                lobbyGateway,
-                lobbyService,
+                lobbyEmitter,
             )
 
             await service.handlePlayerDisconnected(leavingHost)
@@ -149,9 +145,8 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             expect(stateRepo.updateUser).toHaveBeenCalledWith('ABCD', 2, {
                 role: LobbyUserRole.Host,
             })
-            expect(lobbyGateway.sendLobbyClosed).not.toHaveBeenCalled()
-            expect(lobbyGateway.sendLobbyUsers).toHaveBeenCalled()
-            expect(lobbyService.broadcastLobbyList).toHaveBeenCalled()
+            expect(lobbyEmitter.sendLobbyClosed).not.toHaveBeenCalled()
+            expect(lobbyEmitter.sendLobbyUsers).toHaveBeenCalled()
         })
 
         it('destroys custom lobby, snapshots pending reports, cleans clips/stats/chat when last host leaves', async () => {
@@ -201,23 +196,20 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 updateMessages: vi.fn().mockResolvedValue(undefined),
             } as unknown as LobbyReportsRepository
 
-            const lobbyGateway = {
+            const lobbyEmitter = {
                 sendUpdateToRoom: vi.fn().mockResolvedValue(undefined),
                 emitChat: vi.fn(),
                 sendLobbyClosed: vi.fn(),
-            } as unknown as LobbyGateway
-
-            const lobbyService = {
-                broadcastLobbyList: vi.fn().mockResolvedValue(undefined),
-            } as unknown as LobbyService
+                sendLobbyUsers: vi.fn().mockResolvedValue(undefined),
+                disconnectUser: vi.fn(),
+            } as unknown as LobbyEmitterService
 
             const service = new LobbyUserService(
                 stateRepo,
                 statService,
                 { getJobs: vi.fn().mockResolvedValue([fakeJob]) } as unknown as Queue,
                 reportRepo,
-                lobbyGateway,
-                lobbyService,
+                lobbyEmitter,
             )
 
             await service.handlePlayerDisconnected(leavingHost)
@@ -228,8 +220,7 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
             expect(stateRepo.deleteClips).toHaveBeenCalledWith(['clip-1.mp3'])
             expect(statService.deleteLobbyStatsKeys).toHaveBeenCalledWith('ABCD')
             expect(stateRepo.deleteMessages).toHaveBeenCalledWith(777)
-            expect(lobbyGateway.sendLobbyClosed).toHaveBeenCalledWith('ABCD')
-            expect(lobbyService.broadcastLobbyList).toHaveBeenCalled()
+            expect(lobbyEmitter.sendLobbyClosed).toHaveBeenCalledWith('ABCD')
         })
 
         it('unlocks lobby premium when a premium user joins', async () => {
@@ -242,31 +233,79 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                     },
                 ),
             } as unknown as LobbyStateRepository
-            const lobbyGateway = {
+            const lobbyEmitter = {
                 sendUpdateToRoom: vi.fn().mockResolvedValue(undefined),
                 emitChat: vi.fn(),
-            } as unknown as LobbyGateway
-            const lobbyService = {
-                broadcastLobbyList: vi.fn().mockResolvedValue(undefined),
-            } as unknown as LobbyService
+            } as unknown as LobbyEmitterService
 
             const service = new LobbyUserService(
                 stateRepo,
                 {} as LobbyStatService,
                 {} as Queue,
                 {} as LobbyReportsRepository,
-                lobbyGateway,
-                lobbyService,
+                lobbyEmitter,
             )
 
             await service.handleUserJoinedPremium('ABCD', { username: 'vip', premium: true })
             expect(lobby.premium).toBe(true)
-            expect(lobbyGateway.emitChat).toHaveBeenCalledWith(
+            expect(lobbyEmitter.emitChat).toHaveBeenCalledWith(
                 'ABCD',
                 null,
                 'Lobby premium features unlocked by vip',
             )
-            expect(lobbyService.broadcastLobbyList).toHaveBeenCalled()
+            expect(lobbyEmitter.sendUpdateToRoom).toHaveBeenCalledWith('ABCD')
+        })
+
+        it('evicts AFK users older than 90 minutes, disconnects their socket, and keeps active users', async () => {
+            const lobby = makeLobby({ custom: false })
+            const staleAt = new Date(Date.now() - 95 * 60 * 1000).toISOString()
+            const freshAt = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+            const afkUser = makeUser({
+                userId: 10,
+                username: 'afkPlayer',
+                role: LobbyUserRole.Player,
+                lastAnswerAt: staleAt,
+            })
+            const activeUser = makeUser({
+                userId: 20,
+                username: 'activePlayer',
+                role: LobbyUserRole.Player,
+                lastAnswerAt: freshAt,
+            })
+
+            const stateRepo = {
+                getAllLobbies: vi.fn().mockResolvedValue([lobby]),
+                getLobby: vi.fn().mockResolvedValue(lobby),
+                getUsers: vi
+                    .fn()
+                    .mockResolvedValueOnce([afkUser, activeUser])
+                    .mockResolvedValueOnce([activeUser]),
+                removeUser: vi.fn().mockResolvedValue(undefined),
+            } as unknown as LobbyStateRepository
+
+            const lobbyEmitter = {
+                sendLobbyUsers: vi.fn().mockResolvedValue(undefined),
+                sendUpdateToRoom: vi.fn().mockResolvedValue(undefined),
+                emitChat: vi.fn(),
+                sendLobbyClosed: vi.fn(),
+                disconnectUser: vi.fn(),
+            } as unknown as LobbyEmitterService
+
+            const service = new LobbyUserService(
+                stateRepo,
+                {} as LobbyStatService,
+                {} as Queue,
+                {} as LobbyReportsRepository,
+                lobbyEmitter,
+            )
+
+            await service.checkIfUserIsAFK()
+
+            expect(stateRepo.removeUser).toHaveBeenCalledTimes(1)
+            expect(stateRepo.removeUser).toHaveBeenCalledWith('ABCD', 10)
+            expect(lobbyEmitter.disconnectUser).toHaveBeenCalledTimes(1)
+            expect(lobbyEmitter.disconnectUser).toHaveBeenCalledWith('ABCD', 10)
+            expect(lobbyEmitter.sendLobbyUsers).toHaveBeenCalledWith('ABCD', [activeUser])
         })
     })
 
@@ -355,7 +394,6 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                 {
                     getLobbyUserByUserId: vi.fn(async (uid: number) => users.get(uid) ?? null),
                 } as unknown as LobbyUserService,
-                {} as LobbyService,
                 {} as JwtService,
                 {} as UsersService,
                 {} as LobbyStatService,
