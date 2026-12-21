@@ -17,6 +17,19 @@ locals {
     for name in local.api_secret_names :
     name => google_secret_manager_secret.app[name].secret_id
   }
+
+  realtime_secret_names = concat(
+    local.realtime_generated_secret_names,
+    [
+      for name in var.enabled_external_secrets :
+      name if contains(local.realtime_external_secret_names, name)
+    ],
+  )
+
+  realtime_secret_env = {
+    for name in local.realtime_secret_names :
+    name => google_secret_manager_secret.app[name].secret_id
+  }
 }
 
 module "api" {
@@ -100,7 +113,7 @@ module "realtime" {
     },
   )
 
-  secret_env = local.api_secret_env
+  secret_env = local.realtime_secret_env
 
   allow_public_access = true
   labels              = { app = "vgmq", service = "realtime" }

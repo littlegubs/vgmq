@@ -9,7 +9,6 @@ import { OauthPatreonRepository } from '../../oauth/oauth-patreon.repository'
 import { Role } from '../../users/role.enum'
 import type { User } from '../../users/user.types'
 import { UsersRepository } from '../../users/users.repository'
-import { UsersService } from '../../users/users.service'
 import { LobbyEmitterService } from '../lobby-emitter.service'
 import { LobbyReport, LobbyReportMessage, ReportStatus } from '../lobby-report.types'
 import { LobbyReportsRepository } from '../lobby-reports.repository'
@@ -395,7 +394,7 @@ describe('Phase 3.1 Lobby Flows & Moderation', () => {
                     getLobbyUserByUserId: vi.fn(async (uid: number) => users.get(uid) ?? null),
                 } as unknown as LobbyUserService,
                 {} as JwtService,
-                {} as UsersService,
+                {} as UsersRepository,
                 {} as LobbyStatService,
                 {} as OauthPatreonRepository,
                 {} as GameToMusicsRepository,

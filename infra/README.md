@@ -17,7 +17,7 @@ infra/
 | Redis             | `redis-vm.tf`          | COS VM (`redis:8-alpine`), persistent AOF disk, no public IP          |
 | Assets Bucket     | `storage.tf`           | Adopted via `import.sh`; CORS enabled for signed MP3 PUTs             |
 | Clips / Covers    | _not managed_          | AWS S3 / Cloudflare R2 + CDN (`PUBLIC_*` & `CLIPS_*`)                 |
-| Secrets           | `secrets.tf`           | Generated DB/Redis/JWT; container-only external secrets               |
+| Secrets           | `secrets.tf`           | Generated DB/Redis/JWT; container-only external secrets (`realtime` scoped) |
 | Cloud Scheduler   | `scheduler.tf`         | 1 daily OIDC job (`/admin/system/cron/daily`); AFK runs in-process    |
 | GitHub OIDC       | `github-oidc.tf`       | Locked to `repository_id` + `environment = prod`, split SAs           |
 
@@ -54,7 +54,7 @@ terraform plan
    ```bash
    printf '%s' 'SECRET_VALUE' | gcloud secrets versions add vgmq-prod-patreon-client-secret --data-file=- --project=<project-id>
    ```
-   (`apps/api` requires `PATREON_CLIENT_SECRET`, `PATREON_CLIENT_ID`, `VGMQ_CLIENT_URL`, and `PUBLIC_S3_*`/`CLIPS_S3_*` when S3 drivers are active to boot.)
+   (`vgmq-prod-api` requires `PATREON_CLIENT_SECRET`, `PATREON_CLIENT_ID`, `VGMQ_CLIENT_URL`, `MAILER_DSN`, and `PUBLIC_S3_*`/`CLIPS_S3_*` when S3 drivers are active to boot; `vgmq-prod-realtime` only mounts `PG_DB_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`, and realtime external secrets `TWITCH_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `YOUTUBE_API_AUTH`, `PUBLIC_S3_*`, `CLIPS_S3_*` — never HTTP-only auth, mail, OAuth, Recaptcha, or moderation secrets.)
 4. Add secret names to `enabled_external_secrets` and re-apply.
 5. Enable `pg_trgm` once on Cloud SQL (`CREATE EXTENSION IF NOT EXISTS pg_trgm;`), push Drizzle schema via `cloud-sql-proxy`, map custom domains (`api.videogamemusicquiz.com` -> `vgmq-prod-api`, `ws.videogamemusicquiz.com` -> `vgmq-prod-realtime`), then set `api_public_url` and re-apply to enable Google OAuth callback & the daily Cloud Scheduler job.
 

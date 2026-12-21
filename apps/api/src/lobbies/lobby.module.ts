@@ -1,10 +1,11 @@
-import { HttpModule } from '@nestjs/axios'
 import { BullModule } from '@nestjs/bullmq'
 import { Module, type ModuleMetadata } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { JwtModule } from '@nestjs/jwt'
 
 import { type AppMode, getAppMode, isHttpModeEnabled, isRealtimeModeEnabled } from '../app-mode'
+import { WsNotFoundExceptionFilter } from '../auth/exception-filter/ws-not-found.exception-filter'
+import { WsUnauthorizedExceptionFilter } from '../auth/exception-filter/ws-unauthorized.exception-filter'
 import { GamesModule } from '../games/games.module'
 import { UsersModule } from '../users/users.module'
 import { ModerationService } from '../utils/moderation.service'
@@ -32,24 +33,34 @@ export function buildLobbyModuleMetadata(mode: AppMode): ModuleMetadata {
             BullModule.registerQueue({
                 name: 'lobby',
             }),
-            JwtModule.registerAsync({
-                imports: [ConfigModule],
-                useFactory: () => {
-                    return {
-                        secret: process.env.JWT_SECRET,
-                    }
-                },
-            }),
-            HttpModule,
+            ...(realtimeEnabled
+                ? [
+                      JwtModule.registerAsync({
+                          imports: [ConfigModule],
+                          useFactory: () => {
+                              return {
+                                  secret: process.env.JWT_SECRET,
+                              }
+                          },
+                      }),
+                  ]
+                : []),
         ],
         providers: [
             LobbyReportsRepository,
             LobbyEmitterService,
             LobbyService,
             LobbyUserService,
-            ModerationService,
+            ...(httpEnabled ? [ModerationService] : []),
             ...(realtimeEnabled
-                ? [LobbyGateway, LobbyProcessor, LobbyMusicLoaderService, LobbyAfkService]
+                ? [
+                      LobbyGateway,
+                      LobbyProcessor,
+                      LobbyMusicLoaderService,
+                      LobbyAfkService,
+                      WsUnauthorizedExceptionFilter,
+                      WsNotFoundExceptionFilter,
+                  ]
                 : []),
         ],
         exports: [

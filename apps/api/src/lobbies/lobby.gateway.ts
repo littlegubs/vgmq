@@ -28,7 +28,7 @@ import { WsNotFoundExceptionFilter } from '../auth/exception-filter/ws-not-found
 import { WsUnauthorizedExceptionFilter } from '../auth/exception-filter/ws-unauthorized.exception-filter'
 import { GameToMusicsRepository } from '../games/repositories/game-to-musics.repository'
 import { OauthPatreonRepository } from '../oauth/oauth-patreon.repository'
-import { UsersService } from '../users/users.service'
+import { UsersRepository } from '../users/users.repository'
 import { shuffle } from '../utils/utils'
 import { InvalidPasswordException } from './exceptions/invalid-password.exception'
 import { MissingPasswordException } from './exceptions/missing-password.exception'
@@ -79,7 +79,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
         @Inject(forwardRef(() => LobbyUserService))
         private readonly lobbyUserService: LobbyUserService,
         private readonly jwtService: JwtService,
-        private readonly userService: UsersService,
+        private readonly usersRepository: UsersRepository,
         private readonly lobbyStatService: LobbyStatService,
         private readonly oauthPatreonRepository: OauthPatreonRepository,
         private readonly gameToMusicsRepository: GameToMusicsRepository,
@@ -869,7 +869,7 @@ export class LobbyGateway implements OnGatewayInit, OnGatewayConnection {
     afterInit(): void {
         const middle = WSAuthMiddleware(
             this.jwtService,
-            this.userService,
+            this.usersRepository,
             this.lobbyStateRepository,
         )
         this.server.use(middle)

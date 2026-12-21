@@ -63,6 +63,28 @@ locals {
   ]
 
   all_secret_names = concat(local.generated_secret_names, local.external_secret_names)
+
+  # Subset required by vgmq-prod-realtime (excludes HTTP-only auth/mail/OAuth/moderation secrets).
+  realtime_generated_secret_names = [
+    "PG_DB_PASSWORD",
+    "REDIS_PASSWORD",
+    "JWT_SECRET",
+  ]
+
+  realtime_external_secret_names = [
+    "TWITCH_CLIENT_SECRET",
+    "DISCORD_BOT_TOKEN",
+    "YOUTUBE_API_AUTH",
+    "PUBLIC_S3_ID",
+    "PUBLIC_S3_SECRET",
+    "CLIPS_S3_ID",
+    "CLIPS_S3_SECRET",
+  ]
+
+  realtime_all_secret_names = concat(
+    local.realtime_generated_secret_names,
+    local.realtime_external_secret_names,
+  )
 }
 
 resource "google_secret_manager_secret" "app" {

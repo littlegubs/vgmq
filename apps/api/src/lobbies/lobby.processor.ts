@@ -10,7 +10,7 @@ import { Job, Queue } from 'bullmq'
 import { GameToMusicsRepository } from '../games/repositories/game-to-musics.repository'
 import { CLIPS_STORAGE, PRIVATE_STORAGE } from '../storage/storage.constants'
 import { StorageService } from '../storage/storage.interface'
-import { UsersService } from '../users/users.service'
+import { UsersRepository } from '../users/users.repository'
 import { LobbyGateway } from './lobby.gateway'
 import {
     DisconnectUserJobData,
@@ -36,7 +36,7 @@ export class LobbyProcessor extends WorkerHost {
         private readonly gameToMusicsRepository: GameToMusicsRepository,
         @InjectQueue('lobby') private readonly lobbyQueue: Queue,
         private readonly lobbyUserService: LobbyUserService,
-        private readonly userService: UsersService,
+        private readonly usersRepository: UsersRepository,
         @Inject(PRIVATE_STORAGE) private readonly privateStorageService: StorageService,
         @Inject(CLIPS_STORAGE) private readonly clipsStorageService: StorageService,
         private readonly lobbyMusicLoaderService: LobbyMusicLoaderService,
@@ -538,7 +538,7 @@ export class LobbyProcessor extends WorkerHost {
                 )
             }
 
-            const userPlayedTheGame = await this.userService.userHasPlayedTheGameById(
+            const userPlayedTheGame = await this.usersRepository.hasPlayedGame(
                 lobbyUser.userId,
                 currentLobbyMusic.gameId,
             )
@@ -603,7 +603,7 @@ export class LobbyProcessor extends WorkerHost {
         for (const lobbyUser of updatedPlayers) {
             const userPlayedTheGame =
                 lobbyUser.playedTheGame ??
-                (await this.userService.userHasPlayedTheGameById(
+                (await this.usersRepository.hasPlayedGame(
                     lobbyUser.userId,
                     currentLobbyMusic.gameId,
                 ))

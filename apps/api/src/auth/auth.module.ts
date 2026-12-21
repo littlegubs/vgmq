@@ -5,19 +5,16 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 
 import { LobbyStateModule } from '../lobbies/redis/lobby-state.module'
-import { isHttpModeEnabled } from '../app-mode'
 import { UserExistsRule } from '../users/unique.validator'
 import { UsersModule } from '../users/users.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
-import { WsNotFoundExceptionFilter } from './exception-filter/ws-not-found.exception-filter'
-import { WsUnauthorizedExceptionFilter } from './exception-filter/ws-unauthorized.exception-filter'
 import { JwtRefreshTokenStrategy } from './strategies/jwt-refresh-token.strategy'
 import { JwtStrategy } from './strategies/jwt.strategy'
 import { WsStrategy } from './strategies/ws.strategy'
 
 @Module({
-    controllers: isHttpModeEnabled() ? [AuthController] : [],
+    controllers: [AuthController],
     imports: [
         PassportModule.register({
             defaultStrategy: 'jwt',
@@ -42,8 +39,6 @@ import { WsStrategy } from './strategies/ws.strategy'
         JwtRefreshTokenStrategy,
         WsStrategy,
         UserExistsRule,
-        WsUnauthorizedExceptionFilter,
-        WsNotFoundExceptionFilter,
     ],
     exports: [AuthService],
 })

@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt'
 import { Socket } from 'socket.io'
 
 import type { User } from '../users/user.types'
-import { UsersService } from '../users/users.service'
+import { UsersRepository } from '../users/users.repository'
 import { LobbyStateRepository } from './redis/lobby-state.repository'
 
 export class AuthenticatedSocket extends Socket {
@@ -13,7 +13,7 @@ export class AuthenticatedSocket extends Socket {
 export type SocketMiddleware = (socket: Socket, next: (err?: Error) => void) => void
 export const WSAuthMiddleware = (
     jwtService: JwtService,
-    userService: UsersService,
+    usersRepository: UsersRepository,
     lobbyStateRepository: LobbyStateRepository,
 ): SocketMiddleware => {
     return async (socket: Socket, next): Promise<void> => {
@@ -21,7 +21,9 @@ export const WSAuthMiddleware = (
             const jwtPayload: {
                 username: string
             } = jwtService.verify(socket.handshake.auth.token ?? '')
-            const user = await userService.findByUsername(jwtPayload.username)
+            const user = await usersRepository.findByUsername(jwtPayload.username, {
+                enabledOnly: true,
+            })
 
             if (user !== null) {
                 const lobbyUser = await lobbyStateRepository.getUserByUserId(user.id)
