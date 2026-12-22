@@ -149,11 +149,18 @@ variable "sql_max_connections" {
 # Alerting (monitoring.tf)
 ###############################################################################
 
-variable "alert_emails" {
-  description = "Notification email addresses for Cloud Monitoring alerts. Marked sensitive so personal emails never print in public CI plans."
+variable "alert_notification_channels" {
+  description = "Pre-created Cloud Monitoring notification channel resource names (projects/<project-id>/notificationChannels/<id>). Channels are created out-of-band so personal emails never enter tfvars, tfstate, or public CI logs."
   type        = list(string)
-  sensitive   = true
   default     = []
+
+  validation {
+    condition = alltrue([
+      for ch in var.alert_notification_channels :
+      can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", ch))
+    ])
+    error_message = "Each alert_notification_channels entry must be a Cloud Monitoring channel resource name (projects/<project-id>/notificationChannels/<id>), not an email address."
+  }
 }
 
 variable "bucket_size_alert_bytes" {

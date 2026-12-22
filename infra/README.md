@@ -23,7 +23,7 @@ infra/
 
 ## Public-Repo Security Model
 
-- **Zero defaults with PII or prod IDs** in `variables.tf`; `alert_emails`, `deployer_service_account_email`, `ops_service_account_email`, and WIF/SA outputs are `sensitive = true` so CI `plan` / `output` summaries redact them automatically.
+- **Zero defaults with PII or prod IDs** in `variables.tf`; `ops_service_account_email` and WIF/SA outputs are `sensitive = true` so CI `plan` / `output` summaries redact them automatically, and Cloud Monitoring email notification channels are created out-of-band (`alert_notification_channels` takes opaque channel resource names only, so personal emails never enter `tfvars`, `tfstate`, or CI logs).
 - **No third-party secrets in `tfstate` or GitHub Actions:** `secrets.tf` creates only empty Secret Manager containers for external credentials (`PATREON_CLIENT_SECRET`, `MAILER_DSN`, `PUBLIC_S3_*`, `CLIPS_S3_*`, etc.). Populate versions once out-of-band and list them in `enabled_external_secrets`.
 - **Keyless GCS ADC:** Cloud Run signs upload/download URLs via IAM `signBlob` (`roles/iam.serviceAccountTokenCreator`), with zero `google_service_account_key` resources.
 

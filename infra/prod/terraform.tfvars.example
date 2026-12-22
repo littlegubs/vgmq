@@ -40,8 +40,8 @@ enabled_external_secrets = [
   # "CLIPS_S3_SECRET",
 ]
 
-# Personal alert emails (kept local / in CI secret or tfvars, never committed)
-alert_emails = []
+# Pre-created Cloud Monitoring notification channel resource names (created out-of-band so emails never touch Terraform)
+alert_notification_channels = []
 
 # GitHub OIDC (find repository_id via: gh api repos/littlegubs/vgmq --jq '.id')
 manage_github_oidc   = false

@@ -2,22 +2,11 @@
 # Alerting — free system metrics only (Cloud Monitoring)
 ###############################################################################
 
-resource "google_monitoring_notification_channel" "email" {
-  count = nonsensitive(length(var.alert_emails))
-
-  display_name = "VGMQ prod alerts #${count.index + 1}"
-  type         = "email"
-
-  labels = {
-    email_address = var.alert_emails[count.index]
-  }
-}
-
 locals {
-  alert_channels   = google_monitoring_notification_channel.email[*].id
-  alert_auto_close = "1800s"
-  alert_duration   = "300s"
-  has_alert_emails = nonsensitive(length(var.alert_emails)) > 0
+  alert_channels     = var.alert_notification_channels
+  alert_auto_close   = "1800s"
+  alert_duration     = "300s"
+  has_alert_channels = length(var.alert_notification_channels) > 0
 }
 
 ###############################################################################
@@ -25,7 +14,7 @@ locals {
 ###############################################################################
 
 resource "google_monitoring_alert_policy" "sql_disk" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud SQL — disk above 80%"
   combiner     = "OR"
@@ -54,10 +43,12 @@ resource "google_monitoring_alert_policy" "sql_disk" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "sql_memory" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud SQL — memory above 80%"
   combiner     = "OR"
@@ -87,10 +78,12 @@ resource "google_monitoring_alert_policy" "sql_memory" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "sql_cpu" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud SQL — CPU above 80%"
   combiner     = "OR"
@@ -119,10 +112,12 @@ resource "google_monitoring_alert_policy" "sql_cpu" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "sql_connections" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud SQL — connections above 80% of max_connections"
   combiner     = "OR"
@@ -151,6 +146,8 @@ resource "google_monitoring_alert_policy" "sql_connections" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 ###############################################################################
@@ -158,7 +155,7 @@ resource "google_monitoring_alert_policy" "sql_connections" {
 ###############################################################################
 
 resource "google_monitoring_alert_policy" "vm_memory" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Redis VM — memory above 80%"
   combiner     = "OR"
@@ -200,10 +197,12 @@ resource "google_monitoring_alert_policy" "vm_memory" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "vm_cpu" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Redis VM — CPU above 80%"
   combiner     = "OR"
@@ -232,6 +231,8 @@ resource "google_monitoring_alert_policy" "vm_cpu" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 ###############################################################################
@@ -239,7 +240,7 @@ resource "google_monitoring_alert_policy" "vm_cpu" {
 ###############################################################################
 
 resource "google_monitoring_alert_policy" "run_memory" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud Run — memory above 80%"
   combiner     = "OR"
@@ -270,10 +271,12 @@ resource "google_monitoring_alert_policy" "run_memory" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "run_cpu" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud Run — CPU above 80%"
   combiner     = "OR"
@@ -304,6 +307,8 @@ resource "google_monitoring_alert_policy" "run_cpu" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 ###############################################################################
@@ -311,7 +316,7 @@ resource "google_monitoring_alert_policy" "run_cpu" {
 ###############################################################################
 
 resource "google_monitoring_alert_policy" "bucket_size" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud Storage — bucket larger than expected"
   combiner     = "OR"
@@ -342,10 +347,12 @@ resource "google_monitoring_alert_policy" "bucket_size" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_alert_policy" "bucket_egress" {
-  count = local.has_alert_emails ? 1 : 0
+  count = local.has_alert_channels ? 1 : 0
 
   display_name = "Cloud Storage — sustained egress"
   combiner     = "OR"
@@ -376,4 +383,6 @@ resource "google_monitoring_alert_policy" "bucket_egress" {
   alert_strategy {
     auto_close = local.alert_auto_close
   }
+
+  depends_on = [google_project_service.required]
 }
