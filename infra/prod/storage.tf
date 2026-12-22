@@ -17,6 +17,7 @@ resource "google_storage_bucket" "assets" {
 
   storage_class               = var.assets_bucket_storage_class
   uniform_bucket_level_access = var.assets_bucket_uniform_access
+  public_access_prevention    = "enforced"
   force_destroy               = false
 
   versioning {
