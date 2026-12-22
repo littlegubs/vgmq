@@ -35,18 +35,18 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 ## Stage 2: GCP Bootstrap & Safe Bucket Adoption (Zero Prod Impact)
 
-- [ ] **2.1** Authenticate `gcloud` locally and select your target project:
+- [x] **2.1** Authenticate `gcloud` locally and select your target project:
   ```bash
   gcloud auth login
   gcloud auth application-default login
   gcloud config set project <project-id>
   ```
-- [ ] **2.2** Create the remote Terraform state bucket in the **same GCP project** (name must be globally unique):
+- [x] **2.2** Create the remote Terraform state bucket in the **same GCP project** (name must be globally unique):
   ```bash
   chmod +x infra/bootstrap/*.sh infra/prod/import.sh
   ./infra/bootstrap/bootstrap.sh <project-id> europe-west1 <project-id>-tfstate
   ```
-- [ ] **2.3** Run read-only inspection on the live assets bucket and Artifact Registry:
+- [x] **2.3** Run read-only inspection on the live assets bucket and Artifact Registry:
   ```bash
   ./infra/bootstrap/inspect-existing.sh <project-id> <assets-bucket> europe-west1 vgmq
   ```
@@ -54,11 +54,11 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
     - Record exact live `location`, `default_storage_class`, `uniform_bucket_level_access`, and `versioning` (`enabled`).
     - If `cors` or `lifecycle_config` is non-empty on the live bucket, add those rules to `infra/prod/storage.tf` **before** running `terraform apply` so Terraform does not overwrite them.
     - Note whether Artifact Registry repo `vgmq` already exists or says `(not found)`.
-- [ ] **2.4** Create gitignored `infra/prod/terraform.tfvars`:
+- [x] **2.4** Create gitignored `infra/prod/terraform.tfvars`:
   ```bash
   cp infra/prod/terraform.tfvars.example infra/prod/terraform.tfvars
   ```
-  - Fill `project_id`, `assets_bucket_name`, exact live `assets_bucket_*` attributes from `2.3`, `public_s3_*` / `clips_s3_*` / `clips_cdn_url`, non-secret OAuth/Discord IDs, and `alert_emails`.
+  - Fill `project_id`, `assets_bucket_name`, exact live `assets_bucket_*` attributes from `2.3`, `public_s3_*` / `clips_s3_*` / `clips_cdn_url`, non-secret OAuth/Discord IDs, and `alert_notification_channels` (opaque `projects/<project-id>/notificationChannels/<id>` resource names for email channels created out-of-band via GCP Console or Cloud Monitoring API so personal emails never enter `tfvars`, `tfstate`, or public CI logs).
   - Set `manage_github_oidc = true` and `github_repository_id = "<id-from-1.3>"`.
   - Keep `api_public_url = ""` and `enabled_external_secrets = []` for the initial apply.
 - [ ] **2.5** Initialize Terraform remote state and import existing resource(s):
@@ -98,24 +98,26 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
   ```bash
   terraform apply
   ```
-  - Creates VPC, private Cloud SQL Postgres 16, COS Redis VM, Secret Manager containers + generated DB/Redis/JWT secrets, GitHub OIDC pool + `deployer`/`ops` SAs, and `vgmq-prod-api` Cloud Run service.
-  - *(Expected note: the initial Cloud Run revision may fail startup until required external secrets are added in `3.3`–`3.4`.)*
+  - Creates VPC, private Cloud SQL Postgres 16, COS Redis VM, Secret Manager containers + generated DB/Redis/JWT secrets, GitHub OIDC pool + `deployer`/`ops` SAs, and the split Cloud Run services `vgmq-prod-api` (`APP_MODE=http`) and `vgmq-prod-realtime` (`APP_MODE=realtime`) with their dedicated runtime SAs.
+  - *(Expected note: the initial `vgmq-prod-api` revision may fail startup until its boot-required external secrets are added in `3.3`–`3.4`; `vgmq-prod-realtime` does not mount auth/mail/OAuth secrets.)*
 - [ ] **3.3** Populate external secret versions directly in GCP Secret Manager (zero secrets in `tfstate` or git):
   ```bash
   printf '%s' 'SECRET_VALUE' | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>
   ```
-  - **Boot-required:** `vgmq-prod-patreon-client-secret`, `vgmq-prod-mailer-dsn`
-  - **Media (AWS S3):** `vgmq-prod-public-s3-id`, `vgmq-prod-public-s3-secret`, `vgmq-prod-clips-s3-id`, `vgmq-prod-clips-s3-secret`
+  - **Boot-required (`vgmq-prod-api` only):** `vgmq-prod-patreon-client-secret`, `vgmq-prod-mailer-dsn` (`vgmq-prod-realtime` does not mount them)
+  - **Media (AWS S3 / Cloudflare R2):** `vgmq-prod-public-s3-id`, `vgmq-prod-public-s3-secret`, `vgmq-prod-clips-s3-id`, `vgmq-prod-clips-s3-secret`
   - **OAuth / IGDB / Bot / Integrations:** `vgmq-prod-google-client-secret`, `vgmq-prod-twitch-client-secret`, `vgmq-prod-igdb-webhook-secret`, `vgmq-prod-recaptcha-secret-key`, `vgmq-prod-discord-bot-token`, `vgmq-prod-open-ai-moderation-api-key`, `vgmq-prod-youtube-api-auth`
 - [ ] **3.4** Add all populated secret env names to `enabled_external_secrets` in `infra/prod/terraform.tfvars` and re-apply:
   ```bash
   terraform apply
   ```
-- [ ] **3.5** Smoke-test the Cloud Run service:
+- [ ] **3.5** Smoke-test both Cloud Run services:
   ```bash
   curl -i "$(terraform output -raw api_url)"
+  curl -i "$(terraform output -raw realtime_url)"
+  curl -i "$(terraform output -raw realtime_url)/lobbies"
   ```
-  - **Stop & Verify:** Returns `200 OK` and Cloud Run logs show NestJS booting cleanly without missing env/secret errors.
+  - **Stop & Verify:** `api_url` and `realtime_url` return `200 OK`, `realtime_url/lobbies` returns `404` (HTTP routes disabled on `realtime`), and Cloud Run logs show both services booting cleanly without missing env/secret errors.
 
 ---
 
@@ -138,7 +140,7 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - [ ] **4.5** Dry-run all 4 workflows:
   - Run **Infra power (prod)** manually with `action = status` -> approve -> verify Cloud SQL/Redis VM/Cloud Run summary.
   - Tag & push `infra@v0.1.0` -> approve `plan` -> verify `No changes`.
-  - Tag & push `api@v<next>` -> approve -> verify Cloud Run revision deploy + version bump commit on `main`.
+  - Tag & push `api@v<next>` -> approve -> verify Cloud Run revision deploys on both `vgmq-prod-api` and `vgmq-prod-realtime` + version bump commit on `main`.
   - Tag & push `web@v<next>` -> approve -> verify Cloudflare Pages preview/production URL (`*.pages.dev`) + version bump commit on `main`.
 
 ---
@@ -163,7 +165,7 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
   pnpm --filter @vgmq/db run db:migrate-legacy
   ```
   - **Stop & Verify:** Check row counts in Postgres (`users`, `games`, `musics`, `game_to_musics`, `user_games`, `lobby_reports`).
-- [ ] **5.4** Smoke-test Cloud Run (`*.run.app` URL): `/games/search-index`, auth, lobby creation, Socket.IO, S3/CloudFront clips + covers, answer reveals, and admin signed MP3 upload.
+- [ ] **5.4** Smoke-test both Cloud Run services (`*.run.app` URLs): REST (`/games/search-index`, auth, lobby creation, admin signed MP3 upload) on `api_url`, and Socket.IO gameplay, S3/R2/CloudFront clips + covers, and answer reveals on `realtime_url`.
 
 ---
 
@@ -171,8 +173,8 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 - [ ] **6.1** Upgrade `sql_tier` in `infra/prod/terraform.tfvars` from `db-f1-micro` to `db-g1-small` (or chosen prod tier), sync `PROD_TFVARS`, tag `infra@v...`, review plan, and dispatch `apply`.
 - [ ] **6.2** Verify external OAuth & webhook URLs point to `https://api.videogamemusicquiz.com` (Google OAuth callback `/oauth/google/callback`, Patreon redirect URI, IGDB webhook).
-- [ ] **6.3** Lower DNS TTL (e.g., `60s`) on `videogamemusicquiz.com` and `api.videogamemusicquiz.com` ahead of cutover.
-- [ ] **6.4** Prepare Cloud Run custom domain mapping for `api.videogamemusicquiz.com` (keep Cloudflare proxy **DNS-only / grey cloud** if needed for Google-managed SSL cert verification).
+- [ ] **6.3** Lower DNS TTL (e.g., `60s`) on `videogamemusicquiz.com`, `api.videogamemusicquiz.com`, and `ws.videogamemusicquiz.com` ahead of cutover.
+- [ ] **6.4** Prepare Cloud Run custom domain mappings for `api.videogamemusicquiz.com` -> `vgmq-prod-api` and `ws.videogamemusicquiz.com` -> `vgmq-prod-realtime` (`ws.` is a brand-new subdomain, so it can be mapped & SSL-verified right in Stage 6 with zero legacy impact; keep Cloudflare proxy **DNS-only / grey cloud** for Google-managed SSL cert verification and WebSocket traffic).
 
 ---
 
@@ -181,19 +183,20 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - [ ] **7.1** Put legacy prod in maintenance: stop `vgmq-api` on the legacy SSH server (`pm2 stop all`) so legacy MySQL accepts zero new writes. Keep MySQL intact for instant rollback.
 - [ ] **7.2** Take a fresh MySQL dump from the frozen legacy DB, load it locally/into the migration source, and run the final `db:migrate-legacy` through the IAP tunnel into Cloud SQL Postgres.
   > **Stop & Lock:** Never run `db:migrate-legacy` again after Stage 7 opens live traffic.
-- [ ] **7.3** Flip DNS:
+- [ ] **7.3** Flip / verify DNS:
   - `api.videogamemusicquiz.com` -> Cloud Run `vgmq-prod-api` domain mapping.
+  - `ws.videogamemusicquiz.com` -> Cloud Run `vgmq-prod-realtime` domain mapping (verify live CNAME & HTTPS/WSS).
   - `videogamemusicquiz.com` -> Cloudflare Pages custom domain (attach domain in Cloudflare Pages).
-- [ ] **7.4** Enable Google OAuth callback & Cloud Scheduler jobs:
+- [ ] **7.4** Enable Google OAuth callback & daily Cloud Scheduler job (`vgmq-prod-daily-maintenance`; hourly AFK cleanup now runs in-process on `vgmq-prod-realtime`):
   - Set `api_public_url = "https://api.videogamemusicquiz.com"` in `infra/prod/terraform.tfvars`.
   - Sync `PROD_TFVARS` (`gh secret set PROD_TFVARS --env prod < infra/prod/terraform.tfvars`).
   - Push `infra@v...` tag -> inspect plan -> dispatch `Terraform (prod)` with `action = apply`.
 - [ ] **7.5** Live production verification:
-  - `https://videogamemusicquiz.com` loads with valid HTTPS, and deep links (e.g. `/games`, `/create`) return `200 OK`.
+  - `https://videogamemusicquiz.com` loads with valid HTTPS, deep links (e.g. `/games`, `/create`) return `200 OK`, and `/` polls `https://api.videogamemusicquiz.com/lobbies` without opening a WebSocket on `ws.videogamemusicquiz.com`.
   - Login + Google/Patreon OAuth callback work.
   - Play a full 5-music lobby end-to-end (autocomplete, Hint Mode, clips/covers/reveals, results, chat).
   - Test an admin signed MP3 upload (confirms GCS bucket CORS + `signBlob`).
-  - Trigger scheduler sanity check: `gcloud scheduler jobs run vgmq-prod-hourly-afk --location=europe-west1 --project=<project-id>`.
+  - Trigger scheduler sanity check: `gcloud scheduler jobs run vgmq-prod-daily-maintenance --location=europe-west1 --project=<project-id>`.
   - Verify Cloud Run logs & Cloud Monitoring alerts are clean.
 
 ---
@@ -218,3 +221,8 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - **2026-12-17 (Step 1.2):** Renamed GitHub default branch `master` -> `main`, synced local `main`, replayed `feat/monorepo` onto `main` (`0ea9291`) with linear history while keeping `47fa4a1` (`vgmq-api` history & tags) intact and dropping the duplicate `0b0f6cd` commit, and committed `RELEASE_ROADMAP.md`.
 - **2026-12-18 (Step 1.3):** Recorded immutable GitHub repository ID for Step 2.4 `github_repository_id`.
 - **2026-12-18 (Step 1.4):** Removed `required_pull_request_reviews` from `main` branch protection (keeping force-push and branch-deletion protection enabled) so `github-actions[bot]` can push post-deploy version-bump commits.
+- **2026-12-18 (Step 2.1):** Authenticated local `gcloud` CLI and Application Default Credentials (ADC) and selected target `<project-id>`.
+- **2026-12-18 (Step 2.2):** Enabled core GCP APIs and created remote Terraform state bucket `gs://<project-id>-tfstate` in `europe-west1` via `infra/bootstrap/bootstrap.sh`.
+- **2026-12-18 (Step 2.3):** Inspected live assets bucket (EU / STANDARD / UBLA=true / versioning=false / soft_delete=7d / public_access_prevention=enforced; no live CORS or lifecycle rules), added `public_access_prevention = "enforced"` to `infra/prod/storage.tf`, and confirmed Artifact Registry repo `vgmq` and Workload Identity pools do not exist yet (import bucket only in Step 2.5).
+- **2026-12-21 (Architecture & Roadmap alignment):** Aligned Stages 3–7 for the split Cloud Run architecture (`vgmq-prod-api` HTTP + `vgmq-prod-realtime` WS/BullMQ on `ws.videogamemusicquiz.com`, `lobbySocketUrl` updated in `apps/web/src/environments/environment.prod.ts`, `LobbyListSocket` replaced by HTTP polling, `vgmq-prod-realtime` scoped to realtime secrets only, and `vgmq-prod-hourly-afk` replaced by in-process `LobbyAfkService` leaving `vgmq-prod-daily-maintenance`).
+- **2026-12-22 (Step 2.4):** Created out-of-band Cloud Monitoring email notification channels in GCP and switched Terraform (`monitoring.tf` / `variables.tf`) to opaque `alert_notification_channels` resource names so personal emails never enter `tfvars`, `tfstate`, or public CI logs; populated gitignored `infra/prod/terraform.tfvars` with `manage_github_oidc = true`, `github_repository_id`, live bucket attributes, storage coordinates, OAuth/Discord IDs, and empty `api_public_url` / `enabled_external_secrets`.
