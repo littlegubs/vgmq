@@ -29,9 +29,9 @@ resource "google_service_account_iam_member" "api_sign_blob" {
 }
 
 resource "google_secret_manager_secret_iam_member" "api" {
-  for_each = google_secret_manager_secret.app
+  for_each = toset(local.all_secret_names)
 
-  secret_id = each.value.secret_id
+  secret_id = google_secret_manager_secret.app[each.value].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.api.email}"
 }
