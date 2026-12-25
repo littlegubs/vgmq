@@ -10,13 +10,14 @@ resource "google_sql_database_instance" "postgres" {
   deletion_protection = true
 
   settings {
-    tier              = var.sql_tier
-    edition           = "ENTERPRISE"
-    availability_type = "ZONAL"
-    activation_policy = "ALWAYS"
-    disk_type         = "PD_SSD"
-    disk_size         = var.sql_disk_size_gb
-    disk_autoresize   = true
+    tier                  = var.sql_tier
+    edition               = "ENTERPRISE"
+    availability_type     = "ZONAL"
+    activation_policy     = "ALWAYS"
+    disk_type             = "PD_SSD"
+    disk_size             = var.sql_disk_size_gb
+    disk_autoresize       = true
+    disk_autoresize_limit = var.sql_disk_autoresize_limit_gb
 
     ip_configuration {
       ipv4_enabled    = false

@@ -121,6 +121,12 @@ variable "sql_disk_size_gb" {
   default     = 10
 }
 
+variable "sql_disk_autoresize_limit_gb" {
+  description = "Upper cap in GB for Cloud SQL automatic disk growth (0 = unlimited)."
+  type        = number
+  default     = 50
+}
+
 variable "sql_database_name" {
   description = "Postgres database name (PG_DB_NAME)."
   type        = string
@@ -164,15 +170,15 @@ variable "alert_notification_channels" {
 }
 
 variable "bucket_size_alert_bytes" {
-  description = "GCS bucket size threshold in bytes (default 2 TB)."
+  description = "GCS bucket size threshold in bytes (default 500 GB)."
   type        = number
-  default     = 2e12
+  default     = 5e11
 }
 
 variable "bucket_egress_alert_bytes_per_hour" {
-  description = "GCS bucket egress threshold in bytes/hour (default 10 GiB/hour)."
+  description = "GCS bucket egress threshold in bytes/hour (default 2 GiB/hour)."
   type        = number
-  default     = 10737418240
+  default     = 2147483648
 }
 
 ###############################################################################
@@ -194,7 +200,7 @@ variable "redis_data_disk_size_gb" {
 variable "redis_maxmemory_mb" {
   description = "Redis maxmemory in MB (leave headroom below VM RAM for OS + AOF rewrites)."
   type        = number
-  default     = 1200
+  default     = 768
 }
 
 variable "redis_image" {

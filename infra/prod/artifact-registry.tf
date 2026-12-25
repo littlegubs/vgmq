@@ -9,21 +9,21 @@ resource "google_artifact_registry_repository" "docker" {
   description   = "VGMQ API images"
 
   cleanup_policies {
-    id     = "delete-untagged"
+    id     = "delete-old"
     action = "DELETE"
 
     condition {
-      tag_state  = "UNTAGGED"
-      older_than = "2592000s" # 30 days
+      tag_state  = "ANY"
+      older_than = "604800s" # 7 days
     }
   }
 
   cleanup_policies {
-    id     = "keep-tagged"
+    id     = "keep-recent"
     action = "KEEP"
 
-    condition {
-      tag_state = "TAGGED"
+    most_recent_versions {
+      keep_count = 5
     }
   }
 

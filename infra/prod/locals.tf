@@ -13,7 +13,7 @@ locals {
     PG_DB_NAME     = var.sql_database_name
     PG_DB_USER     = var.sql_user
     PG_DB_SSL      = "false"
-    PG_DB_POOL_MAX = "8"
+    PG_DB_POOL_MAX = "5"
   }
 
   redis_env = {

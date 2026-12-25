@@ -74,7 +74,7 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
     ```bash
     terraform import google_storage_bucket.assets <assets-bucket>
     ```
-- [ ] **2.6** Run `terraform plan` and verify `google_storage_bucket.assets`:
+- [x] **2.6** Run `terraform plan` and verify `google_storage_bucket.assets`:
   ```bash
   terraform plan
   ```
@@ -227,3 +227,4 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - **2026-12-21 (Architecture & Roadmap alignment):** Aligned Stages 3–7 for the split Cloud Run architecture (`vgmq-prod-api` HTTP + `vgmq-prod-realtime` WS/BullMQ on `ws.videogamemusicquiz.com`, `lobbySocketUrl` updated in `apps/web/src/environments/environment.prod.ts`, `LobbyListSocket` replaced by HTTP polling, `vgmq-prod-realtime` scoped to realtime secrets only, and `vgmq-prod-hourly-afk` replaced by in-process `LobbyAfkService` leaving `vgmq-prod-daily-maintenance`).
 - **2026-12-22 (Step 2.4):** Created out-of-band Cloud Monitoring email notification channels in GCP and switched Terraform (`monitoring.tf` / `variables.tf`) to opaque `alert_notification_channels` resource names so personal emails never enter `tfvars`, `tfstate`, or public CI logs; populated gitignored `infra/prod/terraform.tfvars` with `manage_github_oidc = true`, `github_repository_id`, live bucket attributes, storage coordinates, OAuth/Discord IDs, and empty `api_public_url` / `enabled_external_secrets`.
 - **2026-12-24 (Step 2.5):** Installed Terraform 1.17.3 via `hashicorp/tap/terraform`, aligned `.github/workflows/terraform.yml` (`1.14.4` -> `1.17.3`), switched `google_secret_manager_secret_iam_member.api` in `infra/prod/iam.tf` to static `for_each = toset(local.all_secret_names)` to unblock pre-apply import, initialized GCS remote state (`gs://<project-id>-tfstate`, prefix `prod`), and imported `google_storage_bucket.assets` (`<assets-bucket>` only; skipped Artifact Registry repo per Step 2.3).
+- **2026-12-25 (Step 2.6):** Ran `terraform plan` (`145 to add, 1 to change, 0 to destroy`); verified `google_storage_bucket.assets` is updated in-place only (default labels, intended PUT/OPTIONS CORS for `client_url`, explicit `versioning.enabled = false`) with no replacement or unintended UBLA/lifecycle diff; flagged cost/config review items (notably unbounded Cloud SQL `disk_autoresize_limit = 0`) ahead of Stage 3.
