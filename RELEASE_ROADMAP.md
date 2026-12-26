@@ -84,7 +84,7 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 ## Stage 3: First Apply, Initial Image & Secret Manager (Zero Prod Impact)
 
-- [ ] **3.1** Enable APIs / ensure Artifact Registry exists, then build & push the initial `api:latest` image (with `--platform linux/amd64` on Apple Silicon Macs) so Cloud Run creation succeeds:
+- [x] **3.1** Enable APIs / ensure Artifact Registry exists, then build & push the initial `api:latest` image (with `--platform linux/amd64` on Apple Silicon Macs) so Cloud Run creation succeeds:
   ```bash
   # Run inside infra/prod if Artifact Registry repo `vgmq` did not exist in 2.3:
   terraform apply -target=google_project_service.required -target=google_artifact_registry_repository.docker
@@ -94,24 +94,25 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
   docker build --platform linux/amd64 -f apps/api/Dockerfile -t europe-west1-docker.pkg.dev/<project-id>/vgmq/api:latest .
   docker push europe-west1-docker.pkg.dev/<project-id>/vgmq/api:latest
   ```
-- [ ] **3.2** Run the first full `terraform apply` from `infra/prod`:
+- [x] **3.2** Run the first full `terraform apply` from `infra/prod`:
   ```bash
   terraform apply
   ```
   - Creates VPC, private Cloud SQL Postgres 16, COS Redis VM, Secret Manager containers + generated DB/Redis/JWT secrets, GitHub OIDC pool + `deployer`/`ops` SAs, and the split Cloud Run services `vgmq-prod-api` (`APP_MODE=http`) and `vgmq-prod-realtime` (`APP_MODE=realtime`) with their dedicated runtime SAs.
-  - *(Expected note: the initial `vgmq-prod-api` revision may fail startup until its boot-required external secrets are added in `3.3`–`3.4`; `vgmq-prod-realtime` does not mount auth/mail/OAuth secrets.)*
-- [ ] **3.3** Populate external secret versions directly in GCP Secret Manager (zero secrets in `tfstate` or git):
+  - *(Expected note: initial `vgmq-prod-api` and `vgmq-prod-realtime` revisions fail startup until boot-required external secrets are added in `3.3`–`3.4` — `TWITCH_CLIENT_SECRET` for both services, plus `PATREON_CLIENT_SECRET` and `MAILER_DSN` for `vgmq-prod-api`.)*
+- [x] **3.3** Populate external secret versions directly in GCP Secret Manager (zero secrets in `tfstate` or git):
   ```bash
   printf '%s' 'SECRET_VALUE' | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>
   ```
+  - **Boot-required (both services):** `vgmq-prod-twitch-client-secret` (`IgdbHttpService` in `GamesModule`)
   - **Boot-required (`vgmq-prod-api` only):** `vgmq-prod-patreon-client-secret`, `vgmq-prod-mailer-dsn` (`vgmq-prod-realtime` does not mount them)
   - **Media (AWS S3 / Cloudflare R2):** `vgmq-prod-public-s3-id`, `vgmq-prod-public-s3-secret`, `vgmq-prod-clips-s3-id`, `vgmq-prod-clips-s3-secret`
-  - **OAuth / IGDB / Bot / Integrations:** `vgmq-prod-google-client-secret`, `vgmq-prod-twitch-client-secret`, `vgmq-prod-igdb-webhook-secret`, `vgmq-prod-recaptcha-secret-key`, `vgmq-prod-discord-bot-token`, `vgmq-prod-open-ai-moderation-api-key`, `vgmq-prod-youtube-api-auth`
-- [ ] **3.4** Add all populated secret env names to `enabled_external_secrets` in `infra/prod/terraform.tfvars` and re-apply:
+  - **OAuth / IGDB / Bot / Integrations:** `vgmq-prod-google-client-secret`, `vgmq-prod-igdb-webhook-secret`, `vgmq-prod-recaptcha-secret-key`, `vgmq-prod-discord-bot-token`, `vgmq-prod-open-ai-moderation-api-key`, `vgmq-prod-youtube-api-auth`
+- [x] **3.4** Add all populated secret env names to `enabled_external_secrets` in `infra/prod/terraform.tfvars` and re-apply:
   ```bash
   terraform apply
   ```
-- [ ] **3.5** Smoke-test both Cloud Run services:
+- [x] **3.5** Smoke-test both Cloud Run services:
   ```bash
   curl -i "$(terraform output -raw api_url)"
   curl -i "$(terraform output -raw realtime_url)"
@@ -123,20 +124,20 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 ## Stage 4: GitHub Actions & Cloudflare Pages Setup (Zero Prod Impact)
 
-- [ ] **4.1** Create GitHub **`prod`** Environment (`Settings -> Environments -> prod`):
+- [x] **4.1** Create GitHub **`prod`** Environment (`Settings -> Environments -> prod`):
   - Enable **Required reviewers** (add yourself).
   - Restrict **Deployment branches and tags** to: `main`, `infra@v*`, `api@v*`, `web@v*`.
-- [ ] **4.2** Add **`prod`** Environment **Secrets**:
+- [x] **4.2** Add **`prod`** Environment **Secrets**:
   - `GCP_WORKLOAD_IDENTITY_PROVIDER`: `terraform output -raw github_workload_identity_provider`
   - `GCP_TERRAFORM_SERVICE_ACCOUNT`: `terraform output -raw github_deployer_service_account`
   - `GCP_OPS_SERVICE_ACCOUNT`: `terraform output -raw github_ops_service_account`
   - `PROD_TFVARS`: `gh secret set PROD_TFVARS --env prod < infra/prod/terraform.tfvars`
   - `CLOUDFLARE_API_TOKEN`: Cloudflare token with `Cloudflare Pages: Edit`
   - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare Account ID
-- [ ] **4.3** Add **`prod`** Environment **Variables**:
+- [x] **4.3** Add **`prod`** Environment **Variables**:
   - Required: `GCP_PROJECT_ID`, `GCP_TFSTATE_BUCKET`
   - Optional (defaults shown): `GCP_REGION` (`europe-west1`), `GCP_ZONE` (`europe-west1-b`), `GCP_ARTIFACT_REGISTRY_REPO` (`vgmq`), `CLOUDFLARE_PAGES_PROJECT` (`vgmq`)
-- [ ] **4.4** Create Cloudflare Pages project (Direct Upload, name matching `CLOUDFLARE_PAGES_PROJECT`, production branch `main`). Leave `videogamemusicquiz.com` custom domain unattached until Stage 7.
+- [x] **4.4** Create Cloudflare Pages project (Direct Upload, name matching `CLOUDFLARE_PAGES_PROJECT`, production branch `main`). Leave `videogamemusicquiz.com` custom domain unattached until Stage 7.
 - [ ] **4.5** Dry-run all 4 workflows:
   - Run **Infra power (prod)** manually with `action = status` -> approve -> verify Cloud SQL/Redis VM/Cloud Run summary.
   - Tag & push `infra@v0.1.0` -> approve `plan` -> verify `No changes`.
@@ -228,3 +229,8 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - **2026-12-22 (Step 2.4):** Created out-of-band Cloud Monitoring email notification channels in GCP and switched Terraform (`monitoring.tf` / `variables.tf`) to opaque `alert_notification_channels` resource names so personal emails never enter `tfvars`, `tfstate`, or public CI logs; populated gitignored `infra/prod/terraform.tfvars` with `manage_github_oidc = true`, `github_repository_id`, live bucket attributes, storage coordinates, OAuth/Discord IDs, and empty `api_public_url` / `enabled_external_secrets`.
 - **2026-12-24 (Step 2.5):** Installed Terraform 1.17.3 via `hashicorp/tap/terraform`, aligned `.github/workflows/terraform.yml` (`1.14.4` -> `1.17.3`), switched `google_secret_manager_secret_iam_member.api` in `infra/prod/iam.tf` to static `for_each = toset(local.all_secret_names)` to unblock pre-apply import, initialized GCS remote state (`gs://<project-id>-tfstate`, prefix `prod`), and imported `google_storage_bucket.assets` (`<assets-bucket>` only; skipped Artifact Registry repo per Step 2.3).
 - **2026-12-25 (Step 2.6):** Ran `terraform plan` (`145 to add, 1 to change, 0 to destroy`); verified `google_storage_bucket.assets` is updated in-place only (default labels, intended PUT/OPTIONS CORS for `client_url`, explicit `versioning.enabled = false`) with no replacement or unintended UBLA/lifecycle diff; flagged cost/config review items (notably unbounded Cloud SQL `disk_autoresize_limit = 0`) ahead of Stage 3.
+- **2026-12-26 (Step 3.1):** Enabled required GCP APIs and created Artifact Registry repo `vgmq` in `europe-west1` via targeted `terraform apply`, then built (`linux/amd64`) and pushed `europe-west1-docker.pkg.dev/<project-id>/vgmq/api:latest`.
+- **2026-12-26 (Step 3.2):** Ran first full `terraform apply` (created VPC, Private Service Access, Cloud SQL Postgres 16 + DB/user, COS Redis VM + disk/snapshots, AR Docker Hub mirror, 17 Secret Manager containers + 4 generated secret versions, GitHub OIDC + `deployer`/`ops` SAs, 10 Cloud Monitoring alerts, and updated `google_storage_bucket.assets` in-place). Live Cloud Run logs verified Postgres and Redis VPC connectivity; both `vgmq-prod-api` (`MAILER_DSN`/`PATREON_CLIENT_SECRET`) and `vgmq-prod-realtime` (`TWITCH_CLIENT_SECRET` via `IgdbHttpService`) hit the expected pre-3.3 startup failure and were untainted in state so Step 3.4 updates both in-place and completes their IAM invoker bindings.
+- **2026-12-26 (Steps 3.3–3.5):** Verified all 13 external secrets populated in Secret Manager and wired them into `enabled_external_secrets` in `infra/prod/terraform.tfvars`. Switched `scheduler_invoker` in `infra/prod/scheduler.tf` from v1 `google_cloud_run_service_iam_member` to `google_cloud_run_v2_service_iam_member` after the v1 resource hung on apply; `terraform apply` completed cleanly (`0` destroys) with both Cloud Run services updated in-place and all `run.invoker` IAM bindings attached. Smoke-tested both services: `api_url` returned `200`, `realtime_url` returned `200`, `realtime_url/lobbies` returned `404`, and Cloud Run logs confirmed clean startup (`APP_MODE=http` and `APP_MODE=realtime`, zero errors).
+- **2026-12-26 (Steps 4.1–4.3):** Verified and finalized GitHub `prod` environment protection rules (`required_reviewers` enabled and `api@v*` / `web@v*` fixed from `branch` to `tag` alongside `main` branch and `infra@v*` tag). Set all 6 `prod` environment secrets (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_TERRAFORM_SERVICE_ACCOUNT`, `GCP_OPS_SERVICE_ACCOUNT`, `PROD_TFVARS`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) and required variables (`GCP_PROJECT_ID`, `GCP_TFSTATE_BUCKET`, leaving optional variables on workflow defaults).
+- **2026-12-26 (Step 4.4):** Created Cloudflare Pages Direct Upload project `vgmq` (production branch `main`, leaving `videogamemusicquiz.com` custom domain unattached until Stage 7).

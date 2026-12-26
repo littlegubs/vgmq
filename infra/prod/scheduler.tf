@@ -23,10 +23,10 @@ resource "google_service_account" "scheduler" {
   depends_on = [google_project_service.required]
 }
 
-resource "google_cloud_run_service_iam_member" "scheduler_invoker" {
+resource "google_cloud_run_v2_service_iam_member" "scheduler_invoker" {
   location = var.region
   project  = var.project_id
-  service  = module.api.name
+  name     = module.api.name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.scheduler.email}"
 }
