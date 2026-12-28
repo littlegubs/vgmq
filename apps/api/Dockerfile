@@ -34,7 +34,13 @@ FROM ${NODE_IMAGE} AS runner
 ARG PORT
 ENV NODE_ENV=production
 ENV PORT=${PORT}
+# Static Alpine-built ffmpeg checks /etc/ssl/cert.pem; Debian slim installs ca-certificates here.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 WORKDIR /app/apps/api
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # Kept at /usr/bin so FFMPEG_PATH=/usr/bin/ffmpeg in infra/prod/cloud-run.tf resolves.
 COPY --from=ffmpeg /ffmpeg /usr/bin/ffmpeg

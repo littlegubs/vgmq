@@ -196,13 +196,17 @@ export class LobbyProcessor extends WorkerHost {
         }
         const ffmpegArgs = this.configService.get<string>('FFMPEG_ARGS') ?? ''
         const resolvedFfmpegArgs = ffmpegArgs.replace('$PWD', process.cwd())
+        // Local dev runs ffmpeg via Docker (FFMPEG_ARGS needs shell + quoted URL); prod runs ffmpeg directly without shell.
+        const extraArgs = resolvedFfmpegArgs.split(' ').filter((arg) => arg.length > 0)
+        const useShell = extraArgs.length > 0
+        const inputArg = url.startsWith('./') ? url.substring(1) : useShell ? `"${url}"` : url
         const clipDuration = lobby.playMusicOnAnswerReveal ? lobby.guessTime + 10 : lobby.guessTime
         const args = [
-            ...resolvedFfmpegArgs.split(' ').filter((arg) => arg.length > 0),
+            ...extraArgs,
             '-loglevel',
             'error',
             '-i',
-            url.startsWith('./') ? url.substring(1) : `"${url}"`,
+            inputArg,
             '-vn',
             '-ss',
             lobbyMusic.startAt > 0 ? `${lobbyMusic.startAt}` : '0.001',
@@ -221,14 +225,18 @@ export class LobbyProcessor extends WorkerHost {
 
         const ffmpegProcess = spawn(ffmpegPath, args, {
             env: process.env,
-            shell: true,
+            shell: useShell,
         })
         const output: Buffer[] = []
+        let stderrText = ''
         ffmpegProcess.stdout.on('data', (data: Buffer) => {
             output.push(data)
         })
-        ffmpegProcess.stderr.on('data', () => {
+        ffmpegProcess.stderr.on('data', (data: Buffer) => {
             // somehow, listening to this event unlocks the event ffmpegProcess.stdout.on('data') for some files ???
+            if (stderrText.length < 4096) {
+                stderrText += data.toString('utf8').slice(0, 4096 - stderrText.length)
+            }
         })
         const killTimeout = setTimeout(() => {
             ffmpegProcess.kill('SIGKILL')
@@ -304,6 +312,12 @@ export class LobbyProcessor extends WorkerHost {
                     this.logger.debug(`nevermind! bufferMusic for ${targetLobbyCode} resolved`)
                     resolve()
                 } else {
+                    const sanitizedStderr = stderrText
+                        .trim()
+                        .replace(/https?:\/\/[^\s"']+/g, (match) => match.split('?')[0] ?? match)
+                    this.logger.error(
+                        `ffmpeg failed for lobby ${targetLobbyCode} (code=${String(code)}, file=${lobbyMusic.musicFilePath}): ${sanitizedStderr || 'no stderr output'}`,
+                    )
                     this.logger.debug(
                         `nevermind! bufferMusic for ${targetLobbyCode} rejected, but could still be stuck`,
                     )
