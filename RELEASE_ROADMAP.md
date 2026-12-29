@@ -148,16 +148,16 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 ## Stage 5: Postgres Schema & Dry-Run Data Migration (Zero Prod Impact)
 
-- [ ] **5.1** Fetch DB password and open an IAP SSH tunnel through the Redis VM to private Cloud SQL Postgres:
+- [x] **5.1** Fetch DB password and open an IAP SSH tunnel through the Redis VM to private Cloud SQL Postgres:
   ```bash
   gcloud secrets versions access latest --secret=vgmq-prod-pg-db-password --project=<project-id>
   gcloud compute ssh vgmq-prod-redis --tunnel-through-iap --zone=europe-west1-b --project=<project-id> -- -N -L 15432:$(terraform -chdir=infra/prod output -raw postgres_private_ip):5432
   ```
-- [ ] **5.2** Run Drizzle schema migrations (creates `pg_trgm` extension + 21 tables):
+- [x] **5.2** Run Drizzle schema migrations (creates `pg_trgm` extension + 21 tables):
   ```bash
   PG_DB_HOST=127.0.0.1 PG_DB_PORT=15432 PG_DB_USER=vgmq PG_DB_NAME=vgmq PG_DB_PASSWORD='<pw>' pnpm --filter @vgmq/db run db:migrate
   ```
-- [ ] **5.3** Run a dry-run `db:migrate-legacy` from a MySQL dump/local copy into Cloud SQL Postgres (time it for Stage 7 sizing):
+- [x] **5.3** Run a dry-run `db:migrate-legacy` from a MySQL dump/local copy into Cloud SQL Postgres (time it for Stage 7 sizing):
   > [!WARNING]
   > `db:migrate-legacy` wipes all Postgres tables first before importing from MySQL.
   ```bash
@@ -166,7 +166,7 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
   pnpm --filter @vgmq/db run db:migrate-legacy
   ```
   - **Stop & Verify:** Check row counts in Postgres (`users`, `games`, `musics`, `game_to_musics`, `user_games`, `lobby_reports`).
-- [ ] **5.4** Smoke-test both Cloud Run services (`*.run.app` URLs): REST (`/games/search-index`, auth, lobby creation, admin signed MP3 upload) on `api_url`, and Socket.IO gameplay, S3/R2/CloudFront clips + covers, and answer reveals on `realtime_url`.
+- [x] **5.4** Smoke-test both Cloud Run services (`*.run.app` URLs): REST (`/games/search-index`, auth, lobby creation, admin signed MP3 upload) on `api_url`, and Socket.IO gameplay, S3/R2/CloudFront clips + covers, and answer reveals on `realtime_url`.
 
 ---
 
@@ -235,3 +235,4 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - **2026-12-26 (Steps 4.1–4.3):** Verified and finalized GitHub `prod` environment protection rules (`required_reviewers` enabled and `api@v*` / `web@v*` fixed from `branch` to `tag` alongside `main` branch and `infra@v*` tag). Set all 6 `prod` environment secrets (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_TERRAFORM_SERVICE_ACCOUNT`, `GCP_OPS_SERVICE_ACCOUNT`, `PROD_TFVARS`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) and required variables (`GCP_PROJECT_ID`, `GCP_TFSTATE_BUCKET`, leaving optional variables on workflow defaults).
 - **2026-12-26 (Step 4.4):** Created Cloudflare Pages Direct Upload project `vgmq` (production branch `main`, leaving `videogamemusicquiz.com` custom domain unattached until Stage 7).
 - **2026-12-28 (Step 4.5):** Completed dry-runs of all 4 workflows via `prod` Required Reviewers approval: `Infra power (prod)` (`action = status`), `Terraform (prod)` (`infra@v0.1.0`, `No changes`), `Deploy Back` (`api@v0.31.1` deployed to both `vgmq-prod-api` and `vgmq-prod-realtime` + version bump commit on `main`), and `Deploy Front` (`web@v0.25.1` deployed to Cloudflare Pages `vgmq.pages.dev` + version bump commit on `main`).
+- **2026-12-28 (Steps 5.1–5.4):** Opened IAP SSH tunnel via `vgmq-prod-redis` to private Cloud SQL Postgres 16 (`db-f1-micro`), ran Drizzle `db:migrate` (verified `pg_trgm` + 21 tables + 1 migration entry), and timed dry-run `db:migrate-legacy` from local legacy MySQL in `1253.4s` (~20m54s: `262,828` files with `917` collapsed paths, `20,545` users, `60` oauth_patreon, `4` lobby_reports, `15,029` games with `11,349` having `player_count > 0`, `21,292` game_alternative_names, `6,900` game_albums, `256,918` musics, `265,443` game_to_musics with `1` skipped, `99` music_accuracies, `1,045,876` user_games — Stage 6.1 tier upgrade + local NumPy for IAP will improve Stage 7 speed, or size the Stage 7 window accordingly). Smoke-tested `vgmq-prod-api` and `vgmq-prod-realtime` via Option A Node script (`api@v0.31.2` fixed missing `ca-certificates` + `SSL_CERT_FILE` in `apps/api/Dockerfile` for static `ffmpeg` HTTPS TLS and added sanitized `stderr` logging in `LobbyProcessor`): verified unauthenticated `/` `200` on both services (`realtime_url/lobbies` `404`), JWT-authenticated `/games/search-index` `200`/`304` (`11,657` games, `2,524` collections), `/lobbies?query=` `200` (`EASY`, `MEDIUM`, `HARD`, `ALL`), `/admin/games/:slug/musics/upload-urls` `200` GCS `signBlob` URL (without `PUT`/`finalize`), `/lobbies/create` `201`, Socket.IO `join`/`play`/`bufferMusic` (GCS -> `ffmpeg` -> S3/R2 clip `200` from CloudFront) + `enableHintMode` + `lobbyAnswer` reveal + IGDB cover `200`, `leave` cleanup, and clean Cloud Run logs (zero 5xx/DB/Redis/ffmpeg errors; browser reCAPTCHA login, OAuth callbacks, and live browser GCS `PUT` CORS remain verified at Stage 7.5).

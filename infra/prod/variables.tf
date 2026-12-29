@@ -170,9 +170,9 @@ variable "alert_notification_channels" {
 }
 
 variable "bucket_size_alert_bytes" {
-  description = "GCS bucket size threshold in bytes (default 500 GB)."
+  description = "GCS bucket size threshold in bytes (default 2.5 TB)."
   type        = number
-  default     = 5e11
+  default     = 2.5e12
 }
 
 variable "bucket_egress_alert_bytes_per_hour" {
