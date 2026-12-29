@@ -164,6 +164,7 @@ jobs:
 
     steps:
       - name: Verify infra tag
+        working-directory: .
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != refs/tags/infra@v* ]]; then
