@@ -1,8 +1,8 @@
 import type { RowDataPacket } from 'mysql2'
+import type { Pool } from 'pg'
 
 import type { MysqlClient, PostgresClient } from '../clients.js'
 
-import * as schema from '../../schema.js'
 import { chunk, mysqlTableExists, resetSequence } from '../utils.js'
 
 interface LegacyMusicAccuracyRow extends RowDataPacket {
@@ -19,6 +19,7 @@ interface LegacyMusicAccuracyRow extends RowDataPacket {
 export async function migrateMusicAccuracies(
   mysql: MysqlClient,
   database: PostgresClient,
+  pool: Pool,
   validUserIds: Set<number>,
   validGameToMusicIds: Set<number>,
 ): Promise<void> {
@@ -27,36 +28,78 @@ export async function migrateMusicAccuracies(
     return
   }
 
-  const [rows] = await mysql.query<LegacyMusicAccuracyRow[]>(
-    `SELECT id, correctAnswer, playedTheGame, hintMode, gameToMusicId, userId, createdAt, updatedAt
-     FROM music_accuracy ORDER BY id`,
-  )
+  await pool.query('DROP INDEX IF EXISTS "music_accuracies_game_to_music_id_idx"')
+  await pool.query('DROP INDEX IF EXISTS "music_accuracies_user_id_idx"')
 
-  const validRows = rows.filter(
-    (row): row is LegacyMusicAccuracyRow & { gameToMusicId: number; userId: number } =>
-      row.userId !== null &&
-      row.gameToMusicId !== null &&
-      validUserIds.has(row.userId) &&
-      validGameToMusicIds.has(row.gameToMusicId),
-  )
-  const skipped = rows.length - validRows.length
+  let lastId = -1
+  let migrated = 0
+  let skipped = 0
+  let nextProgressLog = 500_000
 
-  for (const batch of chunk(validRows, 5000)) {
-    await database.insert(schema.musicAccuracies).values(
-      batch.map((row) => ({
-        correctAnswer: Boolean(row.correctAnswer),
-        createdAt: row.createdAt,
-        gameToMusicId: row.gameToMusicId,
-        hintMode: Boolean(row.hintMode),
-        id: row.id,
-        playedTheGame: Boolean(row.playedTheGame),
-        updatedAt: row.updatedAt,
-        userId: row.userId,
-      })),
+  try {
+    while (true) {
+      const [rows] = await mysql.query<LegacyMusicAccuracyRow[]>(
+        `SELECT id, correctAnswer, playedTheGame, hintMode, gameToMusicId, userId, createdAt, updatedAt
+         FROM music_accuracy
+         WHERE id > ?
+         ORDER BY id
+         LIMIT 50000`,
+        [lastId],
+      )
+      if (rows.length === 0) {
+        break
+      }
+      lastId = rows[rows.length - 1]!.id
+
+      const validRows = rows.filter(
+        (row): row is LegacyMusicAccuracyRow & { gameToMusicId: number; userId: number } =>
+          row.userId !== null &&
+          row.gameToMusicId !== null &&
+          validUserIds.has(row.userId) &&
+          validGameToMusicIds.has(row.gameToMusicId),
+      )
+      skipped += rows.length - validRows.length
+
+      for (const batch of chunk(validRows, 25_000)) {
+        await pool.query(
+          `INSERT INTO music_accuracies (
+            id, correct_answer, played_the_game, hint_mode,
+            game_to_music_id, user_id, created_at, updated_at
+          )
+          SELECT * FROM unnest(
+            $1::int4[], $2::bool[], $3::bool[], $4::bool[],
+            $5::int4[], $6::int4[], $7::timestamp[], $8::timestamp[]
+          )`,
+          [
+            batch.map((row) => row.id),
+            batch.map((row) => Boolean(row.correctAnswer)),
+            batch.map((row) => Boolean(row.playedTheGame)),
+            batch.map((row) => Boolean(row.hintMode)),
+            batch.map((row) => row.gameToMusicId),
+            batch.map((row) => row.userId),
+            batch.map((row) => row.createdAt.toISOString()),
+            batch.map((row) => row.updatedAt.toISOString()),
+          ],
+        )
+        migrated += batch.length
+        if (migrated >= nextProgressLog) {
+          console.log(`   … music_accuracies progress: ${migrated.toLocaleString()} migrated`)
+          while (nextProgressLog <= migrated) {
+            nextProgressLog += 500_000
+          }
+        }
+      }
+    }
+  } finally {
+    await pool.query(
+      'CREATE INDEX IF NOT EXISTS "music_accuracies_game_to_music_id_idx" ON "music_accuracies" USING btree ("game_to_music_id")',
+    )
+    await pool.query(
+      'CREATE INDEX IF NOT EXISTS "music_accuracies_user_id_idx" ON "music_accuracies" USING btree ("user_id")',
     )
   }
 
   await resetSequence(database, 'music_accuracies')
   const skippedSuffix = skipped > 0 ? ` (${skipped} skipped, missing/invalid userId or gameToMusicId)` : ''
-  console.log(`✅ Migrated ${validRows.length} music-accuracies${skippedSuffix}`)
+  console.log(`✅ Migrated ${migrated} music-accuracies${skippedSuffix}`)
 }

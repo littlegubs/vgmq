@@ -1,10 +1,10 @@
 import type { RowDataPacket } from 'mysql2'
+import type { Pool } from 'pg'
 
 import { sql } from 'drizzle-orm'
 
 import type { MysqlClient, PostgresClient } from '../clients.js'
 
-import * as schema from '../../schema.js'
 import { chunk } from '../utils.js'
 
 interface LegacyUserGameRow extends RowDataPacket {
@@ -15,6 +15,7 @@ interface LegacyUserGameRow extends RowDataPacket {
 export async function migrateUserGames(
   mysql: MysqlClient,
   database: PostgresClient,
+  pool: Pool,
   validUserIds: Set<number>,
   validGameIds: Set<number>,
 ): Promise<void> {
@@ -23,11 +24,21 @@ export async function migrateUserGames(
   const validRows = rows.filter((row) => validUserIds.has(row.userId) && validGameIds.has(row.gameId))
   const skipped = rows.length - validRows.length
 
-  for (const batch of chunk(validRows, 5000)) {
-    await database
-      .insert(schema.userGames)
-      .values(batch.map((row) => ({ gameId: row.gameId, userId: row.userId })))
-      .onConflictDoNothing()
+  await pool.query('DROP INDEX IF EXISTS "user_games_game_id_idx"')
+  await pool.query('DROP INDEX IF EXISTS "user_games_user_id_idx"')
+
+  try {
+    for (const batch of chunk(validRows, 50_000)) {
+      await pool.query(
+        `INSERT INTO user_games (user_id, game_id)
+         SELECT * FROM unnest($1::int4[], $2::int4[])
+         ON CONFLICT DO NOTHING`,
+        [batch.map((row) => row.userId), batch.map((row) => row.gameId)],
+      )
+    }
+  } finally {
+    await pool.query('CREATE INDEX IF NOT EXISTS "user_games_game_id_idx" ON "user_games" USING btree ("game_id")')
+    await pool.query('CREATE INDEX IF NOT EXISTS "user_games_user_id_idx" ON "user_games" USING btree ("user_id")')
   }
 
   // `games.player_count` is denormalized and updated incrementally at runtime,

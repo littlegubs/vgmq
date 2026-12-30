@@ -45,8 +45,9 @@ async function migrate(): Promise<void> {
       validAlbumIds,
       validUserIds,
     )
-    await migrateMusicAccuracies(mysql, database, validUserIds, validGameToMusicIds)
-    await migrateUserGames(mysql, database, validUserIds, validGameIds)
+    await migrateMusicAccuracies(mysql, database, pool, validUserIds, validGameToMusicIds)
+    await migrateUserGames(mysql, database, pool, validUserIds, validGameIds)
+    await pool.query('BEGIN; SET LOCAL synchronous_commit = on; SELECT txid_current(); COMMIT;')
   } finally {
     await Promise.all([mysql.end(), pool.end()])
   }

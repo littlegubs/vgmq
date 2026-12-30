@@ -22,6 +22,7 @@ export function createPostgresClient() {
   const pool = new Pool({
     database: process.env.PG_DB_NAME || 'vgmq',
     host: process.env.PG_DB_HOST || 'localhost',
+    options: '-c synchronous_commit=off',
     password: process.env.PG_DB_PASSWORD || 'yoyo',
     port: Number(process.env.PG_DB_PORT) || 5433,
     ssl: false,
