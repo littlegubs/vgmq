@@ -19,4 +19,28 @@
   <app-lobby-users></app-lobby-users>
   }
 </div>
-} @else { loading }
+} @else {
+<div class="lobby-loading tw-flex tw-flex-col tw-items-center tw-justify-center tw-px-4">
+  <div
+    class="bg-dark tw-rounded-md tw-p-6 md:tw-p-8 tw-max-w-md tw-w-full tw-flex tw-flex-col tw-items-center tw-text-center tw-gap-4"
+  >
+    <progress class="lobby-loading-spinner" aria-label="Connecting to lobby server"></progress>
+    <div role="status" aria-live="polite" class="tw-flex tw-flex-col tw-gap-2">
+      @switch (connectionPhase) { @case ('connecting') {
+      <p class="tw-m-0 tw-text-lg tw-font-medium">Connecting to lobby...</p>
+      } @case ('booting') {
+      <p class="tw-m-0 tw-text-lg tw-font-medium">Servers were not used for a moment, booting the machine up...</p>
+      <p class="tw-m-0 tw-text-sm tw-opacity-75">
+        @if (connectRetries > 0) { Still starting up, retrying connection automatically... } @else { This usually takes
+        around 10 seconds. You will join automatically once it's ready. }
+      </p>
+      } @case ('joining') {
+      <p class="tw-m-0 tw-text-lg tw-font-medium">Joining lobby...</p>
+      } }
+    </div>
+    @if (connectionPhase === 'booting') {
+    <a routerLink="/" class="btn btn-outline-primary btn-sm tw-mt-1">Back to lobbies</a>
+    }
+  </div>
+</div>
+}

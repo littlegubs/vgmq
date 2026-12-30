@@ -1,4 +1,5 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core'
+import { Component, ChangeDetectionStrategy, OnInit } from '@angular/core'
+import { environment } from '../../../../environments/environment'
 
 @Component({
   selector: 'app-create',
@@ -6,6 +7,11 @@ import { Component, ChangeDetectionStrategy } from '@angular/core'
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
-export class CreateComponent {
+export class CreateComponent implements OnInit {
   constructor() {}
+
+  ngOnInit(): void {
+    // Pre-warm realtime Cloud Run while the user configures the lobby.
+    void fetch(environment.lobbySocketUrl, { mode: 'no-cors' }).catch((): undefined => undefined)
+  }
 }

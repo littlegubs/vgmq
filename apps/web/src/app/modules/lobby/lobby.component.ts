@@ -3,7 +3,7 @@ import { LobbyHttpService } from '../../core/http/lobby.http.service'
 import { ActivatedRoute, Router } from '@angular/router'
 import { Lobby, LobbyStatuses, Message } from '../../shared/models/lobby'
 import { MatDialog } from '@angular/material/dialog'
-import { Subscription } from 'rxjs'
+import { Subscription, timer } from 'rxjs'
 import { LobbyService } from '../../core/services/lobby.service'
 import { GameSearchService } from '../../core/services/game-search.service'
 import { PasswordDialogComponent } from './components/password-dialog/password-dialog.component'
@@ -13,6 +13,10 @@ import { LobbyStore } from '../../core/store/lobby.store'
 import { LobbyUser } from '../../shared/models/lobby-user'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { LobbyMusic } from '../../shared/models/lobby-music'
+
+type LobbyConnectionPhase = 'connecting' | 'booting' | 'joining'
+
+const COLD_START_HINT_DELAY_MS = 2_000
 
 @Component({
   selector: 'app-lobby',
@@ -24,6 +28,8 @@ export class LobbyComponent implements OnInit, OnDestroy {
   lobbyCode: string
   lobby?: Lobby
   lobbyStatuses = LobbyStatuses
+  connectionPhase: LobbyConnectionPhase = 'connecting'
+  connectRetries = 0
   subscriptions: Subscription[] = []
 
   constructor(
@@ -48,15 +54,31 @@ export class LobbyComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     void this.gameSearchService.sync().catch((): undefined => undefined)
-    this.socket.connect()
     this.subscriptions = [
+      this.route.paramMap.subscribe((params) => {
+        this.lobbyCode = params.get('code')
+      }),
+      timer(COLD_START_HINT_DELAY_MS).subscribe(() => {
+        if (!this.lobby && !this.socket.connected) {
+          this.connectionPhase = 'booting'
+        }
+      }),
+      this.socket.fromEvent('connect').subscribe(() => {
+        this.connectRetries = 0
+        if (!this.lobby) {
+          this.connectionPhase = 'joining'
+          this.lobbyService.join(this.lobbyCode)
+        }
+      }),
       this.socket.fromEvent('connect_error').subscribe((error: Error) => {
-        if (error.message === 'Unauthorized') {
-          // disconnect to create a new connection with a refreshed jwt
+        if (error?.message === 'Unauthorized') {
+          // Reconnect with a refreshed JWT; LobbySocket.connect() updates auth and 'connect' emits 'join'.
           this.authService.refreshToken().subscribe(() => {
             this.socket.connect()
-            this.socket.emit('fake emit') // I don't know why, but I need to do this so the 'join' event is emitted again
           })
+        } else if (!this.lobby) {
+          this.connectRetries++
+          this.connectionPhase = 'booting'
         }
       }),
       this.socket.fromEvent('NotFoundException').subscribe(() => {
@@ -149,10 +171,12 @@ export class LobbyComponent implements OnInit, OnDestroy {
       this.socket.fromEvent('result').subscribe((data: { patreons: string[]; databaseContributors: string[] }) => {
         this.lobbyStore.setResultData(data)
       }),
-      this.route.paramMap.subscribe((params) => {
-        this.lobbyCode = params.get('code')
-      }),
     ]
-    this.lobbyService.join(this.lobbyCode)
+    if (this.socket.connected) {
+      this.connectionPhase = 'joining'
+      this.lobbyService.join(this.lobbyCode)
+    } else {
+      this.socket.connect()
+    }
   }
 }

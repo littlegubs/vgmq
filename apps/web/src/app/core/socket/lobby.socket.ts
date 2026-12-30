@@ -8,9 +8,18 @@ export class LobbySocket extends Socket {
   lastTriedOutputEventName?: string
   lastTriedOutputArgs?: any[]
 
-  constructor(private authService: AuthService, appRef: ApplicationRef) {
-    super({ url: environment.lobbySocketUrl, options: { transports: ['websocket'] } }, appRef)
+  constructor(
+    private authService: AuthService,
+    appRef: ApplicationRef
+  ) {
+    super({ url: environment.lobbySocketUrl, options: { transports: ['websocket'], autoConnect: false } }, appRef)
     this.ioSocket['auth'] = { token: this.authService.getAccessToken() }
+  }
+
+  connect(): this {
+    this.ioSocket['auth'] = { token: this.authService.getAccessToken() }
+
+    return super.connect()
   }
 
   emit(_eventName: string, ..._args: any[]): any {

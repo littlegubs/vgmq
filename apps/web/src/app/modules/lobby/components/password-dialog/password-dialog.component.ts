@@ -29,12 +29,13 @@ export class PasswordDialogComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.socket.connect()
     this.subscriptions = [
-      this.socket.fromEvent('connect_error').subscribe(() => {
-        // disconnect to create a new connection with a refreshed jwt
-        this.authService.refreshToken().subscribe(() => {
-          this.socket.connect()
-          this.socket.emit('fake emit') // I don't know why, but I need to do this either way I have an infinite loop
-        })
+      this.socket.fromEvent('connect_error').subscribe((error: Error) => {
+        if (error?.message === 'Unauthorized') {
+          // Reconnect with a refreshed JWT; LobbySocket.connect() updates auth.
+          this.authService.refreshToken().subscribe(() => {
+            this.socket.connect()
+          })
+        }
       }),
       this.socket.fromEvent('InvalidPasswordException').subscribe(() => {
         this.password.setErrors({ serverError: 'invalid password' })
