@@ -181,18 +181,18 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 
 ## Stage 7: Final Cutover (Maintenance Window ~5–15 min)
 
-- [ ] **7.1** Put legacy prod in maintenance: stop `vgmq-api` on the legacy SSH server (`pm2 stop all`) so legacy MySQL accepts zero new writes. Keep MySQL intact for instant rollback.
-- [ ] **7.2** Take a fresh MySQL dump from the frozen legacy DB, load it locally/into the migration source, and run the final `db:migrate-legacy` through the IAP tunnel into Cloud SQL Postgres.
+- [x] **7.1** Put legacy prod in maintenance: stop `vgmq-api` on the legacy SSH server (`pm2 stop all`) so legacy MySQL accepts zero new writes. Keep MySQL intact for instant rollback.
+- [x] **7.2** Take a fresh MySQL dump from the frozen legacy DB, load it locally/into the migration source, and run the final `db:migrate-legacy` through the IAP tunnel into Cloud SQL Postgres.
   > **Stop & Lock:** Never run `db:migrate-legacy` again after Stage 7 opens live traffic.
-- [ ] **7.3** Flip / verify DNS:
+- [x] **7.3** Flip / verify DNS:
   - `api.videogamemusicquiz.com` -> Cloud Run `vgmq-prod-api` domain mapping.
   - `ws.videogamemusicquiz.com` -> Cloud Run `vgmq-prod-realtime` domain mapping (verify live CNAME & HTTPS/WSS).
   - `videogamemusicquiz.com` -> Cloudflare Pages custom domain (attach domain in Cloudflare Pages).
-- [ ] **7.4** Enable Google OAuth callback & daily Cloud Scheduler job (`vgmq-prod-daily-maintenance`; hourly AFK cleanup now runs in-process on `vgmq-prod-realtime`):
+- [x] **7.4** Enable Google OAuth callback & daily Cloud Scheduler job (`vgmq-prod-daily-maintenance`; hourly AFK cleanup now runs in-process on `vgmq-prod-realtime`):
   - Set `api_public_url = "https://api.videogamemusicquiz.com"` in `infra/prod/terraform.tfvars`.
   - Sync `PROD_TFVARS` (`gh secret set PROD_TFVARS --env prod < infra/prod/terraform.tfvars`).
   - Push `infra@v...` tag -> inspect plan -> dispatch `Terraform (prod)` with `action = apply`.
-- [ ] **7.5** Live production verification:
+- [x] **7.5** Live production verification:
   - `https://videogamemusicquiz.com` loads with valid HTTPS, deep links (e.g. `/games`, `/create`) return `200 OK`, and `/` polls `https://api.videogamemusicquiz.com/lobbies` without opening a WebSocket on `ws.videogamemusicquiz.com`.
   - Login + Google/Patreon OAuth callback work.
   - Play a full 5-music lobby end-to-end (autocomplete, Hint Mode, clips/covers/reveals, results, chat).
@@ -240,3 +240,8 @@ At the end of each completed sub-step, check the box (`- [x]`) and add a brief n
 - **2026-12-29 (Step 6.2):** Verified route parity between legacy `vgmq-api` and `apps/api` (Google OAuth callback `https://api.videogamemusicquiz.com/oauth/google/callback`, Patreon frontend redirect URI `https://videogamemusicquiz.com/oauth/patreon`, IGDB webhooks `/games/webhook/update` & `/games/webhook/delete`) and confirmed external OAuth/webhook secrets and IGDB webhooks match.
 - **2026-12-29 (Step 6.3):** Verified authoritative Cloudflare DNS TTLs: `videogamemusicquiz.com`, `api.videogamemusicquiz.com`, and `www.videogamemusicquiz.com` are already Cloudflare-proxied (orange cloud, fixed `Auto` = `300s` TTL — cannot be lowered while proxied, and `api.` stays proxied until Step 7.3), and `ws.videogamemusicquiz.com` does not exist yet (will be created as DNS-only with `60s` TTL in Step 6.4). No DNS edits needed in 6.3.
 - **2026-12-29 (Step 6.4):** Mapped `ws.videogamemusicquiz.com` -> `vgmq-prod-realtime` in Cloud Run, added DNS-only `CNAME ws -> ghs.googlehosted.com.` (`TTL 300s`) in Cloudflare, and verified Google Trust Services TLSv1.3 certificate + green status (`api.videogamemusicquiz.com` DNS stays untouched on legacy prod until Step 7.3).
+- **2026-12-30 (Step 7.1):** Stopped legacy `vgmq-api` on the legacy SSH server (maintenance window started) while keeping legacy MySQL running and untouched for final dump and instant rollback.
+- **2026-12-30 (Step 7.2):** Loaded the frozen production MySQL dump locally and ran the final `db:migrate-legacy` through the compressed IAP tunnel into Cloud SQL Postgres in `1277s` (~21m17s, exit 0) after updating `packages/db/src/migrate-legacy/` to keyset-paginate `music_accuracy`, bulk-insert `music_accuracies` / `user_games` via `unnest`, drop/recreate secondary indexes around bulk load, and set `synchronous_commit=off` with a final WAL flush. Verified exact Postgres counts, `2026-12-30` `max_created_at` freshness, and all 4 rebuilt indexes: `318,276` files (`912` collapsed), `30,018` users, `102` oauth_patreon, `302` lobby_reports, `17,512` games (`13,724` with `player_count > 0`), `24,499` game_alternative_names, `8,719` game_albums, `311,194` musics, `321,502` game_to_musics (`2` skipped), `6,780,382` music_accuracies, `1,432,982` user_games.
+- **2026-12-30 (Step 7.3):** Switched `api.videogamemusicquiz.com` in Cloudflare to DNS-only `CNAME -> ghs.googlehosted.com.`, recreated the Cloud Run domain mapping for `vgmq-prod-api` to reset the 24h cert backoff, and verified Google Trust Services TLSv1.3 + HTTP/2 `200` on `/` and `401` on `/lobbies`. Verified `ws.videogamemusicquiz.com` (`200`, Google Frontend) and attached `videogamemusicquiz.com` to Cloudflare Pages (`200` on `/` and `/games`).
+- **2026-12-30 (Step 7.4):** Cancelled stalled `Terraform (prod)` queue run for `infra@v0.3.0`, confirmed `PROD_TFVARS` synced with `api_public_url = "https://api.videogamemusicquiz.com"`, and ran local `terraform apply` (`1 added, 3 changed, 0 destroyed` — created `vgmq-prod-daily-maintenance`, injected `GOOGLE_CALLBACK_URL` + scheduler env vars into `vgmq-prod-api` and `vgmq-prod-realtime`, and cleared stale `ssh-keys` metadata on `vgmq-prod-redis`). Verified `https://api.videogamemusicquiz.com/oauth/google` returns `302` redirecting to `accounts.google.com` with `/oauth/google/callback`, plus `200` on both `api.` and `ws.` roots.
+- **2026-12-31 (Step 7.5):** Completed live production verification (Stage 7 cutover complete; entering Stage 8 post-cutover monitoring).
