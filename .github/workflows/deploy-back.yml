@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     permissions:
-      contents: write
+      contents: read
       id-token: write
 
     steps:
@@ -32,12 +32,6 @@ jobs:
 
       - name: Checkout tag
         uses: actions/checkout@v4
-
-      - name: Bump app version
-        working-directory: apps/api
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-        run: npm pkg set version="$VERSION"
 
       - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
@@ -124,35 +118,3 @@ jobs:
             echo "- \`vgmq-prod-api\`: $API_URL"
             echo "- \`vgmq-prod-realtime\`: $REALTIME_URL"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Commit version bump
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          for attempt in 1 2 3 4 5; do
-            git fetch --depth=1 origin main
-            git reset --hard FETCH_HEAD
-
-            (cd apps/api && npm pkg set version="$VERSION")
-            git add apps/api/package.json
-
-            if git diff --cached --quiet; then
-              echo "main already records api $VERSION, nothing to commit"
-              exit 0
-            fi
-
-            git commit -m "chore(api): bump version to $VERSION [skip ci]"
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-
-            echo "main moved while this deploy was running, retrying ($attempt/5)"
-            sleep "$((attempt * 3))"
-          done
-
-          echo "::error::Could not push the api $VERSION bump to main after 5 attempts"
-          exit 1

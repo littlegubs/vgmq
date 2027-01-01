@@ -205,6 +205,9 @@ importers:
 
   .:
     devDependencies:
+      '@inquirer/prompts':
+        specifier: 8.8.0
+        version: 8.8.0(@types/node@26.6.6)
       prettier:
         specifier: 3.10.1
         version: 3.10.1

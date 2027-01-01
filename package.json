@@ -12,9 +12,11 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "deploy:web": "pnpm --filter vgmq-web exec ng deploy"
+    "deploy:web": "pnpm --filter vgmq-web exec ng deploy",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
+    "@inquirer/prompts": "8.8.0",
     "prettier": "3.10.1",
     "turbo": "2.11.13"
   }

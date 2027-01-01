@@ -89,6 +89,8 @@ Create a **`prod`** Environment in GitHub (`Settings -> Environments -> prod`):
 
 ### Release Tags
 
+Run `pnpm release` from the repo root to interactively pick targets, bump semver (or enter a custom version), and push tags.
+
 - `infra@vX.Y.Z`: runs `terraform plan` on push; run **Terraform (prod)** manually with `action = apply` from the tag to apply.
-- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, deploys both `vgmq-prod-api` and `vgmq-prod-realtime`, and bumps `apps/api/package.json` on `main`.
-- `web@vX.Y.Z`: builds `apps/web`, deploys `apps/web/dist/browser` to Cloudflare Pages (`--branch=main`), and bumps `apps/web/package.json` on `main`.
+- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, and deploys both `vgmq-prod-api` and `vgmq-prod-realtime`.
+- `web@vX.Y.Z`: builds `apps/web` and deploys `apps/web/dist/browser` to Cloudflare Pages (`--branch=main`).
