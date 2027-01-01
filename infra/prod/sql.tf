@@ -86,5 +86,6 @@ resource "google_sql_user" "app" {
   password = random_password.db.result
 }
 
-# Note: enable pg_trgm once after first apply via cloud-sql-proxy / gcloud sql connect:
+# Note: enable pg_trgm and unaccent once after first apply via cloud-sql-proxy / gcloud sql connect:
 #   CREATE EXTENSION IF NOT EXISTS pg_trgm;
+#   CREATE EXTENSION IF NOT EXISTS unaccent;

@@ -17,3 +17,7 @@ export function shuffle<T>(array: T[]): Array<T> {
 
     return newArr
 }
+
+export function escapeLikePattern(value: string): string {
+    return value.replace(/[\\%_]/g, '\\$&')
+}

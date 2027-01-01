@@ -175,8 +175,10 @@ export const games = pgTable(
   },
   (table) => [
     index('games_name_idx').on(table.name),
-    index('games_name_trgm_idx').using('gin', sql`lower(${table.name}) gin_trgm_ops`),
-    index('games_slug_compact_trgm_idx').using('gin', sql`replace(${table.slug}, '-', '') gin_trgm_ops`),
+    index('games_name_unaccent_trgm_idx').using(
+      'gin',
+      sql`lower(public.immutable_unaccent(${table.name})) gin_trgm_ops`,
+    ),
     index('games_player_count_idx').on(table.playerCount.desc(), table.id.desc()),
     index('games_type_id_idx').on(table.typeId),
     index('games_parent_id_idx').on(table.parentId),
@@ -201,7 +203,10 @@ export const gameAlternativeNames = pgTable(
   },
   (table) => [
     index('game_alternative_names_game_id_idx').on(table.gameId),
-    index('game_alternative_names_name_trgm_idx').using('gin', sql`lower(${table.name}) gin_trgm_ops`),
+    index('game_alternative_names_name_unaccent_trgm_idx').using(
+      'gin',
+      sql`lower(public.immutable_unaccent(${table.name})) gin_trgm_ops`,
+    ),
   ],
 )
 

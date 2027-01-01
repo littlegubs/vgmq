@@ -18,7 +18,7 @@ import { GamesController } from './games.controller'
 import type { IgdbHttpService } from './http/igdb.http.service'
 import type { AlternativeNamesRepository } from './repositories/alternative-names.repository'
 import { GamesRepository } from './repositories/games.repository'
-import type { TaxonomiesRepository } from './repositories/taxonomies.repository'
+import { TaxonomiesRepository } from './repositories/taxonomies.repository'
 import type { GamesService } from './services/games.service'
 import type { IgdbService } from './services/igdb.service'
 
@@ -42,8 +42,8 @@ class RecordingDriver extends DummyDriver {
     }
 }
 
-function createRecordingGamesRepository(): {
-    repository: GamesRepository
+function createRecordingDb(): {
+    db: Kysely<Database>
     queries: Array<{ sql: string; parameters: readonly unknown[] }>
 } {
     const driver = new RecordingDriver()
@@ -56,9 +56,17 @@ function createRecordingGamesRepository(): {
         },
     })
 
+    return { db, queries: driver.queries }
+}
+
+function createRecordingGamesRepository(): {
+    repository: GamesRepository
+    queries: Array<{ sql: string; parameters: readonly unknown[] }>
+} {
+    const { db, queries } = createRecordingDb()
     const repository = new GamesRepository(db, {} as AlternativeNamesRepository)
 
-    return { repository, queries: driver.queries }
+    return { repository, queries }
 }
 
 describe('Games search disabled filtering', () => {
@@ -194,6 +202,86 @@ describe('Games search disabled filtering', () => {
                 }),
             )
             expect(findByName.mock.calls[0]?.[1]).not.toHaveProperty('filterByUser')
+        })
+    })
+})
+
+describe('Games and taxonomy unaccent search', () => {
+    describe('GamesRepository.findByName', () => {
+        it('matches games.name and enabled alternative names via immutable_unaccent', async () => {
+            const { repository, queries } = createRecordingGamesRepository()
+
+            await repository.findByName('pokemon')
+
+            expect(queries).toHaveLength(2)
+            for (const query of queries) {
+                const gameMatch = query.sql.match(
+                    /lower\(public\.immutable_unaccent\(games\.name\)\) LIKE lower\(public\.immutable_unaccent\(\$(\d+)\)\)/,
+                )
+                const altMatch = query.sql.match(
+                    /lower\(public\.immutable_unaccent\(an\.name\)\) LIKE lower\(public\.immutable_unaccent\(\$(\d+)\)\)/,
+                )
+                expect(gameMatch).not.toBeNull()
+                expect(altMatch).not.toBeNull()
+                expect(query.parameters[Number(gameMatch![1]) - 1]).toBe('%pokemon%')
+                expect(query.parameters[Number(altMatch![1]) - 1]).toBe('%pokemon%')
+            }
+        })
+
+        it('escapes LIKE wildcards and backslashes in the search query', async () => {
+            const { repository, queries } = createRecordingGamesRepository()
+
+            await repository.findByName('100%_test\\x')
+
+            expect(queries).toHaveLength(2)
+            for (const query of queries) {
+                const gameMatch = query.sql.match(
+                    /lower\(public\.immutable_unaccent\(games\.name\)\) LIKE lower\(public\.immutable_unaccent\(\$(\d+)\)\)/,
+                )
+                expect(gameMatch).not.toBeNull()
+                expect(query.parameters[Number(gameMatch![1]) - 1]).toBe('%100\\%\\_test\\\\x%')
+            }
+        })
+
+        it('omits the LIKE filter when the search query is whitespace-only', async () => {
+            const { repository, queries } = createRecordingGamesRepository()
+
+            await repository.findByName('   ')
+
+            expect(queries).toHaveLength(2)
+            for (const query of queries) {
+                expect(query.sql).not.toContain('immutable_unaccent')
+                expect(query.sql).not.toContain('LIKE')
+            }
+        })
+    })
+
+    describe('TaxonomiesRepository search methods', () => {
+        it.each([
+            ['searchCollections', 'collections'] as const,
+            ['searchGenres', 'genres'] as const,
+            ['searchThemes', 'themes'] as const,
+        ])('%s uses immutable_unaccent and escapes LIKE wildcards', async (method, table) => {
+            const { db, queries } = createRecordingDb()
+            const repository = new TaxonomiesRepository(db)
+
+            await repository[method]('pokemon')
+            await repository[method]('100%_test\\x')
+            await repository[method]('   ')
+
+            expect(queries).toHaveLength(3)
+
+            expect(queries[0]?.sql).toContain(`from "${table}"`)
+            expect(queries[0]?.sql).toContain(
+                'lower(public.immutable_unaccent(name)) LIKE lower(public.immutable_unaccent($1))',
+            )
+            expect(queries[0]?.parameters).toEqual(['%pokemon%'])
+
+            expect(queries[1]?.parameters).toEqual(['%100\\%\\_test\\\\x%'])
+
+            expect(queries[2]?.sql).toContain(`from "${table}"`)
+            expect(queries[2]?.sql).not.toContain('immutable_unaccent')
+            expect(queries[2]?.sql).not.toContain('where')
         })
     })
 })

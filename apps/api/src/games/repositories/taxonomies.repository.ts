@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common'
 import type { Database } from '@vgmq/db'
 import { KYSELY_DB } from '@vgmq/db'
-import type { Kysely, Transaction } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 
+import { escapeLikePattern } from '../../utils/utils'
 import type { Collection, GameType, Genre, Platform, Theme } from '../game.types'
 
 type DbExecutor = Kysely<Database> | Transaction<Database>
@@ -37,31 +38,31 @@ const GAME_TYPE_COLUMNS = [
 export class TaxonomiesRepository {
     constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
+    private async searchNamedTaxonomy(
+        table: 'collections' | 'genres' | 'themes',
+        query: string,
+    ): Promise<Collection[]> {
+        const trimmedQuery = query.trim()
+        let builder = this.db.selectFrom(table).select(NAMED_TAXONOMY_COLUMNS)
+        if (trimmedQuery.length > 0) {
+            const namePattern = `%${escapeLikePattern(trimmedQuery)}%`
+            builder = builder.where(
+                sql<boolean>`lower(public.immutable_unaccent(name)) LIKE lower(public.immutable_unaccent(${namePattern}))`,
+            )
+        }
+        return builder.orderBy('name', 'asc').execute()
+    }
+
     async searchCollections(query: string): Promise<Collection[]> {
-        return this.db
-            .selectFrom('collections')
-            .select(NAMED_TAXONOMY_COLUMNS)
-            .where('name', 'ilike', `%${query}%`)
-            .orderBy('name', 'asc')
-            .execute()
+        return this.searchNamedTaxonomy('collections', query)
     }
 
     async searchGenres(query: string): Promise<Genre[]> {
-        return this.db
-            .selectFrom('genres')
-            .select(NAMED_TAXONOMY_COLUMNS)
-            .where('name', 'ilike', `%${query}%`)
-            .orderBy('name', 'asc')
-            .execute()
+        return this.searchNamedTaxonomy('genres', query)
     }
 
     async searchThemes(query: string): Promise<Theme[]> {
-        return this.db
-            .selectFrom('themes')
-            .select(NAMED_TAXONOMY_COLUMNS)
-            .where('name', 'ilike', `%${query}%`)
-            .orderBy('name', 'asc')
-            .execute()
+        return this.searchNamedTaxonomy('themes', query)
     }
 
     async findCollectionById(id: number): Promise<Collection | null> {

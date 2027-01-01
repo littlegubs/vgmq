@@ -5,6 +5,7 @@ import { sql, type Kysely } from 'kysely'
 
 import { GameSearchSortBy } from '../dto/games-search.dto'
 import type { GameRow, GameSummary } from '../game.types'
+import { escapeLikePattern } from '../../utils/utils'
 import { AlternativeNamesRepository } from './alternative-names.repository'
 
 export interface UpsertImportedGameInput {
@@ -170,21 +171,28 @@ export class GamesRepository {
             nsfw?: boolean
         },
     ) {
-        const namePattern = `%${query}%`
+        const trimmedQuery = query.trim()
 
-        let baseQuery = this.db.selectFrom('games').where((eb) =>
-            eb.or([
-                sql<boolean>`lower(games.name) LIKE lower(${namePattern})`,
-                eb.exists(
-                    eb
-                        .selectFrom('game_alternative_names as an')
-                        .select('an.id')
-                        .whereRef('an.game_id', '=', 'games.id')
-                        .where('an.enabled', '=', true)
-                        .where(sql<boolean>`lower(an.name) LIKE lower(${namePattern})`),
-                ),
-            ]),
-        )
+        let baseQuery = this.db.selectFrom('games')
+
+        if (trimmedQuery.length > 0) {
+            const namePattern = `%${escapeLikePattern(trimmedQuery)}%`
+            baseQuery = baseQuery.where((eb) =>
+                eb.or([
+                    sql<boolean>`lower(public.immutable_unaccent(games.name)) LIKE lower(public.immutable_unaccent(${namePattern}))`,
+                    eb.exists(
+                        eb
+                            .selectFrom('game_alternative_names as an')
+                            .select('an.id')
+                            .whereRef('an.game_id', '=', 'games.id')
+                            .where('an.enabled', '=', true)
+                            .where(
+                                sql<boolean>`lower(public.immutable_unaccent(an.name)) LIKE lower(public.immutable_unaccent(${namePattern}))`,
+                            ),
+                    ),
+                ]),
+            )
+        }
 
         if (!options?.showDisabled) {
             baseQuery = baseQuery.where('games.enabled', '=', true)
