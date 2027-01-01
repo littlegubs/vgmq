@@ -7,7 +7,10 @@ import { LobbySocket } from '../socket/lobby.socket'
   providedIn: 'root',
 })
 export class LobbyService {
-  constructor(private http: HttpClient, private socket: LobbySocket) {}
+  constructor(
+    private http: HttpClient,
+    private socket: LobbySocket,
+  ) {}
 
   isPLaying(lobby: Lobby): boolean {
     return [

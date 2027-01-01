@@ -37,7 +37,7 @@ export class ChatComponent implements OnInit, AfterViewInit, OnDestroy {
     private lobbyStore: LobbyStore,
     private socket: LobbySocket,
     private lobbyHttpService: LobbyHttpService,
-    private snackBar: MatSnackBar
+    private snackBar: MatSnackBar,
   ) {}
 
   ngOnInit(): void {

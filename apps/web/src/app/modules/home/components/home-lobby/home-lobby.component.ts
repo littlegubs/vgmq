@@ -16,7 +16,7 @@ export class HomeLobbyComponent {
 
   constructor(
     private router: Router,
-    private dialog: MatDialog
+    private dialog: MatDialog,
   ) {}
   joinLobby(): void {
     if (this.lobby.hasPassword) {

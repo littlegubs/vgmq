@@ -21,7 +21,7 @@ export class BanDialogComponent {
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: { user: UserFromAdmin },
     private usersHttpService: UsersHttpService,
-    public dialogRef: MatDialogRef<BanDialogComponent>
+    public dialogRef: MatDialogRef<BanDialogComponent>,
   ) {}
 
   submit(): void {

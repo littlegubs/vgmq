@@ -20,7 +20,7 @@ export class HintModeToggleComponent implements OnInit, OnDestroy {
   lobbyHintMode = LobbyHintMode
   constructor(
     private lobbyStore: LobbyStore,
-    private lobbySocket: LobbySocket
+    private lobbySocket: LobbySocket,
   ) {}
 
   ngOnInit(): void {

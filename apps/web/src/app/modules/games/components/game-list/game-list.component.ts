@@ -38,7 +38,7 @@ export class GameListComponent implements OnInit, OnDestroy {
     private router: Router,
     private activatedRoute: ActivatedRoute,
     public dialog: MatDialog,
-    public authService: AuthService
+    public authService: AuthService,
   ) {}
 
   ngOnInit(): void {
@@ -52,7 +52,7 @@ export class GameListComponent implements OnInit, OnDestroy {
           onlyShowWithoutMusics: new FormControl(params.get('onlyShowWithoutMusics') === 'true'),
           nsfw: new FormControl(params.get('nsfw') === 'true'),
           sortBy: new FormControl<GameSearchSortBy>(
-            (params.get('sortBy') as GameSearchSortBy) ?? GameSearchSortBy.CountUsersDesc
+            (params.get('sortBy') as GameSearchSortBy) ?? GameSearchSortBy.CountUsersDesc,
           ),
         })
         this.search()

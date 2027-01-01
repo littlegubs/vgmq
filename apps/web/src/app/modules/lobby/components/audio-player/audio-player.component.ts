@@ -52,7 +52,7 @@ export class AudioPlayerComponent implements OnInit, OnDestroy {
 
   constructor(
     private lobbyStore: LobbyStore,
-    private localStorageHelper: LocalStorageHelper
+    private localStorageHelper: LocalStorageHelper,
   ) {}
 
   ngOnInit(): void {
@@ -98,7 +98,7 @@ export class AudioPlayerComponent implements OnInit, OnDestroy {
       this.lobbyStore.lobby
         .pipe(
           map((lobby) => lobby?.isPaused),
-          distinctUntilChanged()
+          distinctUntilChanged(),
         )
         .subscribe((isPaused) => {
           if (isPaused === undefined) return
@@ -113,8 +113,8 @@ export class AudioPlayerComponent implements OnInit, OnDestroy {
         .pipe(
           distinctUntilChanged(
             (prev, curr) =>
-              prev?.status === curr?.status && prev?.playMusicOnAnswerReveal === curr?.playMusicOnAnswerReveal
-          )
+              prev?.status === curr?.status && prev?.playMusicOnAnswerReveal === curr?.playMusicOnAnswerReveal,
+          ),
         )
         .subscribe(async (lobby) => {
           if (!lobby) return

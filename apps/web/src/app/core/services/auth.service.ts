@@ -20,7 +20,7 @@ export class AuthService {
     private cookieService: CookieService,
     private authHttpService: AuthHttpService,
     private router: Router,
-    private userStore: UserStore
+    private userStore: UserStore,
   ) {
     this.userSubject = new BehaviorSubject<JwtPayload | null>(this.decodeJwt())
     this.VGMQMaintenanceSubject = new BehaviorSubject(false)
@@ -77,7 +77,7 @@ export class AuthService {
     return this.authHttpService.refreshToken(refreshToken).pipe(
       tap((res) => {
         this.setAccessTokenCookie(res.accessToken)
-      })
+      }),
     )
   }
 

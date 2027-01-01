@@ -52,7 +52,7 @@ export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {
   constructor(
     private lobbyStore: LobbyStore,
     private gameSearchService: GameSearchService,
-    private socket: LobbySocket
+    private socket: LobbySocket,
   ) {}
 
   ngOnInit(): void {
@@ -70,9 +70,9 @@ export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {
             this.autocompleteFailed = true
 
             return of([])
-          })
+          }),
         )
-      })
+      }),
     )
   }
 

@@ -22,7 +22,7 @@ export class AnswerRevealComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = []
   constructor(
     private lobbyStore: LobbyStore,
-    private gameHttpService: GameHttpService
+    private gameHttpService: GameHttpService,
   ) {}
 
   ngOnInit(): void {

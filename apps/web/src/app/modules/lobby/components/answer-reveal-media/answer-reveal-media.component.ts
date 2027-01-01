@@ -36,7 +36,7 @@ export class AnswerRevealMediaComponent implements OnInit, OnDestroy, AfterViewI
 
   constructor(
     private lobbyStore: LobbyStore,
-    private localStorageHelper: LocalStorageHelper
+    private localStorageHelper: LocalStorageHelper,
   ) {
     this.mediaTypeOnReveal = localStorageHelper.getDefaultMediaTypeOnReveal()
     setTimeout(() => {
@@ -60,7 +60,7 @@ export class AnswerRevealMediaComponent implements OnInit, OnDestroy, AfterViewI
           v.first?.seekTo(this.lobbyMusic.startVideoAt, true)
           v.first?.mute()
         },
-      })
+      }),
     )
   }
 

@@ -33,7 +33,7 @@ export class AdminGameHttpService {
 
   constructor(
     private http: HttpClient,
-    httpBackend: HttpBackend
+    httpBackend: HttpBackend,
   ) {
     this.rawHttp = new HttpClient(httpBackend)
   }
@@ -41,7 +41,7 @@ export class AdminGameHttpService {
   search(
     form: { query: string; showDisabled: boolean; onlyShowWithoutMusics: boolean },
     skip?: number,
-    limit?: number
+    limit?: number,
   ): Observable<GameApiResponse> {
     return this.http.get<GameApiResponse>(`${this.apiEndpoint}/admin/games`, {
       params: {
@@ -63,8 +63,8 @@ export class AdminGameHttpService {
       })
       .pipe(
         catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
-          throwError(httpErrorResponse.error as ApiErrorInterface)
-        )
+          throwError(httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 
@@ -111,7 +111,7 @@ export class AdminGameHttpService {
                 .pipe(
                   filter(
                     (event): event is HttpProgressEvent | HttpResponse<unknown> =>
-                      event.type === HttpEventType.UploadProgress || event.type === HttpEventType.Response
+                      event.type === HttpEventType.UploadProgress || event.type === HttpEventType.Response,
                   ),
                   concatMap((event): Observable<HttpEvent<Game>> => {
                     if (event.type === HttpEventType.Response) {
@@ -139,11 +139,11 @@ export class AdminGameHttpService {
                             status: err.status,
                             statusText: err.statusText,
                             url: err.url ?? undefined,
-                          })
-                    )
-                  )
+                          }),
+                    ),
+                  ),
                 )
-            })
+            }),
           )
 
           const finalize$ = this.http
@@ -153,7 +153,7 @@ export class AdminGameHttpService {
             .pipe(map((body): HttpEvent<Game> => new HttpResponse({ body })))
 
           return concat(putEvents$, finalize$)
-        })
+        }),
       )
   }
 
@@ -173,7 +173,7 @@ export class AdminGameHttpService {
     return this.http
       .patch<Game>(`${this.apiEndpoint}/admin/games/${game.slug}/toggle`, null)
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -181,7 +181,7 @@ export class AdminGameHttpService {
     return this.http
       .patch<null>(`${this.apiEndpoint}/alternative-names/${alternativeName.id}/toggle`, null)
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -197,7 +197,7 @@ export class AdminGameHttpService {
         gameId: game.id,
       })
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -207,7 +207,7 @@ export class AdminGameHttpService {
         gameToMusicId: derivedGameToMusicId,
       })
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -217,7 +217,7 @@ export class AdminGameHttpService {
         gameToMusicId: derivedGameToMusicId,
       })
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 

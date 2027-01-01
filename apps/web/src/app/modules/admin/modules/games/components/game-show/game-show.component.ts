@@ -70,7 +70,7 @@ export class GameShowComponent implements OnInit {
     private formBuilder: FormBuilder,
     private changeDetectorRef: ChangeDetectorRef,
     private dialog: MatDialog,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   ngOnInit(): void {

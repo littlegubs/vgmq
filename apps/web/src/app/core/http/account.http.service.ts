@@ -16,7 +16,7 @@ export class AccountHttpService {
     return this.http
       .post<unknown>(`${this.apiEndpoint}/update-game-list`, { IGDBUsername })
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 }

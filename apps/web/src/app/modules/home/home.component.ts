@@ -27,7 +27,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   constructor(
     private lobbyHttpService: LobbyHttpService,
     private dialog: MatDialog,
-    private profileHttpService: ProfileHttpService
+    private profileHttpService: ProfileHttpService,
   ) {}
 
   ngOnDestroy(): void {
@@ -40,9 +40,9 @@ export class HomeComponent implements OnInit, OnDestroy {
         document.visibilityState === 'hidden'
           ? EMPTY
           : timer(0, LOBBY_POLL_INTERVAL_MS).pipe(
-              exhaustMap(() => this.lobbyHttpService.list().pipe(catchError(() => EMPTY)))
-            )
-      )
+              exhaustMap(() => this.lobbyHttpService.list().pipe(catchError(() => EMPTY))),
+            ),
+      ),
     )
     this.subscriptions = [
       polling$.subscribe((res: Lobby[]) => {

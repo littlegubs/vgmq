@@ -19,7 +19,10 @@ export class DerivedMusicComponent {
   @Output() remove: EventEmitter<undefined> = new EventEmitter<undefined>()
   loading = false
 
-  constructor(private gameHttpService: AdminGameHttpService, private dialog: MatDialog) {}
+  constructor(
+    private gameHttpService: AdminGameHttpService,
+    private dialog: MatDialog,
+  ) {}
 
   delete(): void {
     const confirmDeleteDialog = this.dialog.open(ConfirmUnlinkDialogComponent, {

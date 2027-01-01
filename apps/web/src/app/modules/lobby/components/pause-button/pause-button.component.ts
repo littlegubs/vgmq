@@ -13,13 +13,16 @@ import { Subscription } from 'rxjs'
 export class PauseButtonComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = []
   isPaused = false
-  constructor(private lobbySocket: LobbySocket, private lobbyStore: LobbyStore) {}
+  constructor(
+    private lobbySocket: LobbySocket,
+    private lobbyStore: LobbyStore,
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions.push(
       this.lobbyStore.lobby.subscribe((lobby) => {
         this.isPaused = lobby.isPaused
-      })
+      }),
     )
   }
 

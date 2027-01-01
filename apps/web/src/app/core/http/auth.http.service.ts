@@ -31,10 +31,9 @@ export class AuthHttpService {
     return this.http
       .post<LoginResponse | null>(`${this.apiEndpoint}/auth/login`, { ...data, recaptcha })
       .pipe(
-        catchError(
-          (httpErrorResponse: HttpErrorResponse): Observable<never> =>
-            throwError(httpErrorResponse.error as ApiErrorInterface)
-        )
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
+          throwError(httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 
@@ -42,10 +41,9 @@ export class AuthHttpService {
     return this.http
       .post<LoginResponse | null>(`${this.apiEndpoint}/auth/reset-password/request`, { ...data, recaptcha })
       .pipe(
-        catchError(
-          (httpErrorResponse: HttpErrorResponse): Observable<never> =>
-            throwError(httpErrorResponse.error as ApiErrorInterface)
-        )
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
+          throwError(httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 
@@ -53,10 +51,9 @@ export class AuthHttpService {
     return this.http
       .post<LoginResponse | null>(`${this.apiEndpoint}/auth/reset-password/${token}`, { ...data, recaptcha })
       .pipe(
-        catchError(
-          (httpErrorResponse: HttpErrorResponse): Observable<never> =>
-            throwError(httpErrorResponse.error as ApiErrorInterface)
-        )
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
+          throwError(httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 
@@ -75,10 +72,9 @@ export class AuthHttpService {
         recaptcha,
       })
       .pipe(
-        catchError(
-          (httpErrorResponse: HttpErrorResponse): Observable<never> =>
-            throwError(httpErrorResponse.error as ApiErrorInterface)
-        )
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
+          throwError(httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 

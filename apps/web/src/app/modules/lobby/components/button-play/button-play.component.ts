@@ -25,7 +25,7 @@ export class ButtonPlayComponent implements OnInit, OnDestroy {
     private lobbyHttpService: LobbyHttpService,
     private lobbyStore: LobbyStore,
     private socket: LobbySocket,
-    private router: Router
+    private router: Router,
   ) {}
 
   ngOnInit(): void {

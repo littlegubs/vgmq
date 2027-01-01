@@ -12,7 +12,7 @@ import { LoginComponent } from '../../../../modules/login/login.component'
 export class AnonymousComponent {
   constructor(
     public router: Router,
-    private viewportScroller: ViewportScroller
+    private viewportScroller: ViewportScroller,
   ) {}
 
   scrollToTop(): void {

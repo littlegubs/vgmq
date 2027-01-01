@@ -19,7 +19,7 @@ export class HeaderComponent {
 
   constructor(
     private authService: AuthService,
-    private authHttpService: AuthHttpService
+    private authHttpService: AuthHttpService,
   ) {
     this.showAdminNav = this.authService.isAdmin
     this.authService.userSubject.subscribe((usr) => {

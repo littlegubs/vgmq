@@ -28,7 +28,7 @@ export class GameHttpService {
       sortBy?: GameSearchSortBy
     },
     skip?: number,
-    limit?: number
+    limit?: number,
   ): Observable<GameApiResponse> {
     return this.http.get<GameApiResponse>(`${this.apiEndpoint}/games`, {
       params: {
@@ -53,8 +53,8 @@ export class GameHttpService {
       })
       .pipe(
         catchError((httpErrorResponse: HttpErrorResponse): Observable<never> =>
-          throwError(() => httpErrorResponse.error as ApiErrorInterface)
-        )
+          throwError(() => httpErrorResponse.error as ApiErrorInterface),
+        ),
       )
   }
 

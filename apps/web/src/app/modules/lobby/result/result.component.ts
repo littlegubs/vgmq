@@ -20,8 +20,8 @@ export class ResultComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const users = await firstValueFrom(
       this.lobbyStore.users.pipe(
-        filter((users) => users !== null && users.length > 0 && users.some((user) => user.stats !== undefined))
-      )
+        filter((users) => users !== null && users.length > 0 && users.some((user) => user.stats !== undefined)),
+      ),
     )
     this.users = this.lobbyStore.sortUsersByPoints(users)
   }

@@ -27,7 +27,7 @@ export class RequestResetPasswordComponent implements AfterViewInit, OnDestroy {
     private fb: FormBuilder,
     private authHttpService: AuthHttpService,
     private snackBar: MatSnackBar,
-    public recaptchaService: RecaptchaService
+    public recaptchaService: RecaptchaService,
   ) {
     this.form = this.fb.group({
       email: ['', Validators.required.bind(this)],
@@ -35,7 +35,7 @@ export class RequestResetPasswordComponent implements AfterViewInit, OnDestroy {
     this.subscribers.push(
       this.recaptchaService.resolved.subscribe((token: string) => {
         this.submit(token)
-      })
+      }),
     )
   }
 

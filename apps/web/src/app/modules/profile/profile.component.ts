@@ -47,7 +47,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       newPassword: new FormControl<string>('', [Validators.required.bind(this), Validators.minLength(3)]),
       confirmNewPassword: new FormControl<string>('', [Validators.required.bind(this), Validators.minLength(3)]),
     },
-    { validators: passwordMatchValidator() }
+    { validators: passwordMatchValidator() },
   )
   usernameForm = new FormGroup({
     username: new FormControl<string>('', [Validators.required.bind(this), Validators.minLength(4)]),
@@ -67,7 +67,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private profileHttpService: ProfileHttpService,
     private oauthHttpService: OAuthHttpService,
     private authService: AuthService,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   ngOnInit(): void {
@@ -93,7 +93,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
         finalize(() => {
           this.loading = false
           this.passwordForm.reset()
-        })
+        }),
       )
       .subscribe({
         next: () => {
@@ -116,7 +116,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
         finalize(() => {
           this.loading = false
           this.usernameForm.reset()
-        })
+        }),
       )
       .subscribe({
         next: (res) => {
@@ -191,7 +191,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   patreonOAuth(): void {
     window.open(
       `https://www.patreon.com/oauth2/authorize?response_type=code&client_id=nfItBwy3Cx9lObjpVyANkAgm3Z6GFHHoBOGIg_cCJY4lI-Xqwx6rdmKKKozBxSx9&redirect_uri=${window.location.origin}/oauth/patreon`,
-      '_self'
+      '_self',
     )
   }
 

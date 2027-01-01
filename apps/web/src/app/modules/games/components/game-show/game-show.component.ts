@@ -33,7 +33,7 @@ export class GameShowComponent implements OnInit {
   constructor(
     private gameHttpService: GameHttpService,
     private viewportScroller: ViewportScroller,
-    private authService: AuthService
+    private authService: AuthService,
   ) {}
 
   ngOnInit(): void {

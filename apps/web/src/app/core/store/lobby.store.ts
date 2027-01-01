@@ -26,7 +26,7 @@ export class LobbyStore {
   private lobbyErrorBehaviorSubject = new BehaviorSubject<string>(undefined)
   private lobbyServerBufferBehaviorSubject = new BehaviorSubject<boolean>(false)
   private lobbyResultDataBehaviorSubject = new BehaviorSubject<{ patreons: string[]; databaseContributors: string[] }>(
-    null
+    null,
   )
   private audioContextSubject = new BehaviorSubject<AudioContext | null>(null)
   private sourceSubject = new BehaviorSubject<AudioBufferSourceNode | null>(null)
@@ -58,7 +58,7 @@ export class LobbyStore {
     private authService: AuthService,
     private router: Router,
     private snack: MatSnackBar,
-    private lobbyHttpService: LobbyHttpService
+    private lobbyHttpService: LobbyHttpService,
   ) {}
 
   disconnect(): void {

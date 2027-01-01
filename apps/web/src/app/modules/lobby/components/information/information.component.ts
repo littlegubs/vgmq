@@ -20,7 +20,7 @@ export class InformationComponent implements OnInit {
   lobby?: Lobby | null
   constructor(
     private lobbyStore: LobbyStore,
-    private socket: LobbySocket
+    private socket: LobbySocket,
   ) {}
 
   ngOnInit(): void {

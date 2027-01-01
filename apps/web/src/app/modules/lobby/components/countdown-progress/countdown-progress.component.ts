@@ -13,19 +13,19 @@ import { animate, state, style, transition, trigger } from '@angular/animations'
         'full',
         style({
           width: '100%',
-        })
+        }),
       ),
       state(
         'empty',
         style({
           width: '0',
-        })
+        }),
       ),
       state(
         'default',
         style({
           width: '25%',
-        })
+        }),
       ),
       transition('* => empty', [animate('{{timing}}s')], { params: { timing: '20' } }),
       transition('* => full', [animate('10s')]),

@@ -28,12 +28,12 @@ export class RegisterComponent implements OnInit, AfterViewInit, OnDestroy {
     private authHttpService: AuthHttpService,
     private router: Router,
     private snackBar: MatSnackBar,
-    public recaptchaService: RecaptchaService
+    public recaptchaService: RecaptchaService,
   ) {
     this.subscribers.push(
       this.recaptchaService.resolved.subscribe((token: string) => {
         this.registerUser(token)
-      })
+      }),
     )
   }
 

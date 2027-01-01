@@ -23,7 +23,7 @@ export class EditUsernameDialogComponent {
     private profileHttpService: ProfileHttpService,
     public dialogRef: MatDialogRef<EditUsernameDialogComponent>,
     private snackBar: MatSnackBar,
-    private authService: AuthService
+    private authService: AuthService,
   ) {
     this.username = this.authService.decodeJwt().username
     this.usernameControl.setValue(this.authService.decodeJwt().username)
@@ -39,7 +39,7 @@ export class EditUsernameDialogComponent {
         finalize(() => {
           this.loading = false
           this.dialogRef.close()
-        })
+        }),
       )
       .subscribe({
         error: ({ error }: HttpErrorResponse) => {
@@ -56,7 +56,7 @@ export class EditUsernameDialogComponent {
       .pipe(
         finalize(() => {
           this.loading = false
-        })
+        }),
       )
       .subscribe({
         next: (res) => {

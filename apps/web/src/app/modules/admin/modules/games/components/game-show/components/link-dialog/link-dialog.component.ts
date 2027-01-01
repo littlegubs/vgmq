@@ -39,7 +39,7 @@ export class LinkDialogComponent implements OnInit {
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: GameToMusic,
     private adminGameHttpService: AdminGameHttpService,
-    private dialogRef: MatDialogRef<LinkDialogComponent>
+    private dialogRef: MatDialogRef<LinkDialogComponent>,
   ) {}
 
   ngOnInit(): void {

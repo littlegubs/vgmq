@@ -29,7 +29,7 @@ export class LobbyHttpService {
     return this.http
       .post<Lobby>(`${this.apiEndpoint}/lobbies/create`, data)
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -37,7 +37,7 @@ export class LobbyHttpService {
     return this.http
       .put<Lobby>(`${this.apiEndpoint}/lobbies/${code}`, data)
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -45,7 +45,7 @@ export class LobbyHttpService {
     return this.http
       .post<void>(`${this.apiEndpoint}/lobbies/sendMessageToLobbies`, { message })
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 
@@ -76,7 +76,7 @@ export class LobbyHttpService {
     return this.http
       .post<null>(`${this.apiEndpoint}/lobbies/${code}/answer`, formData)
       .pipe(
-        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error))
+        catchError((httpErrorResponse: HttpErrorResponse): Observable<never> => throwError(httpErrorResponse.error)),
       )
   }
 

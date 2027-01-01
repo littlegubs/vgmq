@@ -10,7 +10,7 @@ export class LobbySocket extends Socket {
 
   constructor(
     private authService: AuthService,
-    appRef: ApplicationRef
+    appRef: ApplicationRef,
   ) {
     super({ url: environment.lobbySocketUrl, options: { transports: ['websocket'], autoConnect: false } }, appRef)
     this.ioSocket['auth'] = { token: this.authService.getAccessToken() }

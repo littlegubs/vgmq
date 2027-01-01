@@ -18,14 +18,14 @@ import { Router } from '@angular/router'
         'void',
         style({
           opacity: 0,
-        })
+        }),
       ),
       transition(':enter', [
         animate(
           '0.5s ease-in',
           style({
             opacity: 1,
-          })
+          }),
         ),
       ]),
     ]),
@@ -39,7 +39,11 @@ export class ScoreboardComponent implements OnInit {
   showFinalMessage = false
   lobbyUserRoles = LobbyUserRoles
 
-  constructor(private lobbyStore: LobbyStore, private socket: LobbySocket, private router: Router) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private socket: LobbySocket,
+    private router: Router,
+  ) {}
 
   ngOnInit(): void {
     void firstValueFrom(this.lobbyStore.lobbyResultData.pipe(filter((data) => data !== null))).then((data) => {

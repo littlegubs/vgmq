@@ -26,7 +26,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
     private router: Router,
     private authHttpService: AuthHttpService,
     private authService: AuthService,
-    public recaptchaService: RecaptchaService
+    public recaptchaService: RecaptchaService,
   ) {
     this.loginForm = this.fb.group({
       email: ['', Validators.required.bind(this)],
@@ -35,7 +35,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
     this.subscribers.push(
       this.recaptchaService.resolved.subscribe((token: string) => {
         this.loginUser(token)
-      })
+      }),
     )
   }
 
@@ -65,7 +65,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
             sessionStorage.removeItem('pastedUrlQueryParams')
             void this.router.navigate(
               [pastedUrl],
-              pastedUrlQueryParamsString ? { queryParams: JSON.parse(pastedUrlQueryParamsString) } : undefined
+              pastedUrlQueryParamsString ? { queryParams: JSON.parse(pastedUrlQueryParamsString) } : undefined,
             )
           } else {
             void this.router.navigate([''])

@@ -20,7 +20,7 @@ export class AlternativeNameRowComponent {
 
   constructor(
     private adminGameHttpService: AdminGameHttpService,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   toggle(): void {

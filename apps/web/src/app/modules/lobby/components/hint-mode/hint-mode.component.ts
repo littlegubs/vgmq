@@ -29,7 +29,7 @@ export class HintModeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     private lobbyStore: LobbyStore,
-    private lobbySocket: LobbySocket
+    private lobbySocket: LobbySocket,
   ) {}
 
   ngOnInit(): void {

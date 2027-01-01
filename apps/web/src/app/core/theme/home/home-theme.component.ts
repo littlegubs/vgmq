@@ -21,7 +21,7 @@ export class HomeThemeComponent implements OnInit {
     private userStore: UserStore,
     private cdr: ChangeDetectorRef,
     private authService: AuthService,
-    private authHttpService: AuthHttpService
+    private authHttpService: AuthHttpService,
   ) {}
 
   ngOnInit(): void {
@@ -39,7 +39,7 @@ export class HomeThemeComponent implements OnInit {
 
                 return timer(delay)
               },
-            })
+            }),
           )
           .subscribe(() => {
             this.authService.VGMQMaintenanceSubject.next(false)

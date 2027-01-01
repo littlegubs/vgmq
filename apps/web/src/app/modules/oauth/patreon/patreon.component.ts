@@ -14,7 +14,11 @@ export class PatreonComponent implements OnInit {
   error: boolean = false
   userFullName: string
 
-  constructor(private oAuthHttpService: OAuthHttpService, private route: ActivatedRoute, private router: Router) {}
+  constructor(
+    private oAuthHttpService: OAuthHttpService,
+    private route: ActivatedRoute,
+    private router: Router,
+  ) {}
 
   ngOnInit(): void {
     const code = this.route.snapshot.queryParamMap.get('code')

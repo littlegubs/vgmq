@@ -32,7 +32,7 @@ export const routes: Routes = [
             path: '',
             loadComponent: () =>
               import('./modules/reset-password/request/request-reset-password.component').then(
-                (m) => m.RequestResetPasswordComponent
+                (m) => m.RequestResetPasswordComponent,
               ),
           },
           {

@@ -6,7 +6,10 @@ import { AuthService } from '../services/auth.service'
   providedIn: 'root',
 })
 export class AnonGuard implements CanActivate {
-  constructor(public authService: AuthService, public router: Router) {}
+  constructor(
+    public authService: AuthService,
+    public router: Router,
+  ) {}
 
   canActivate(next: ActivatedRouteSnapshot, state: RouterStateSnapshot): boolean | UrlTree {
     if (this.authService.isLoggedIn) {

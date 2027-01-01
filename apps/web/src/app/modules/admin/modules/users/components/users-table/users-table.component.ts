@@ -59,7 +59,7 @@ export class UsersTableComponent implements AfterViewInit, OnInit, OnDestroy {
 
   constructor(
     public dialog: MatDialog,
-    private http: UsersHttpService
+    private http: UsersHttpService,
   ) {}
 
   @ViewChild(MatPaginator) paginator: MatPaginator
@@ -93,7 +93,7 @@ export class UsersTableComponent implements AfterViewInit, OnInit, OnDestroy {
         this.paginator.pageSize || 25,
         this.currentSearch,
         this.sort.active,
-        this.sort.direction ? this.sort.direction.toUpperCase() : 'DESC'
+        this.sort.direction ? this.sort.direction.toUpperCase() : 'DESC',
       )
       .subscribe((response) => {
         this.dataSource.data = response.items

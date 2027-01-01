@@ -52,7 +52,7 @@ export class DerivedMusicDialogComponent implements OnInit {
     @Inject(MAT_DIALOG_DATA) public data: GameToMusic,
     private gameHttpService: GameHttpService,
     private adminGameHttpService: AdminGameHttpService,
-    private dialogRef: MatDialogRef<DerivedMusicDialogComponent>
+    private dialogRef: MatDialogRef<DerivedMusicDialogComponent>,
   ) {}
 
   ngOnInit(): void {
@@ -60,8 +60,8 @@ export class DerivedMusicDialogComponent implements OnInit {
     this.games = this.myControl.valueChanges.pipe(
       distinctUntilChanged(),
       switchMap((name) =>
-        !name ? of(null) : this.gameHttpService.search({ query: name, nsfw: true }).pipe(map((res) => res.data))
-      )
+        !name ? of(null) : this.gameHttpService.search({ query: name, nsfw: true }).pipe(map((res) => res.data)),
+      ),
     )
   }
 

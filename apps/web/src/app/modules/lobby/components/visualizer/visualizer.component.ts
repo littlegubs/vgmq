@@ -35,7 +35,7 @@ export class VisualizerComponent implements OnInit, OnDestroy {
 
   constructor(
     private lobbyStore: LobbyStore,
-    private localStorageHelper: LocalStorageHelper
+    private localStorageHelper: LocalStorageHelper,
   ) {}
 
   ngOnInit(): void {
@@ -80,7 +80,7 @@ export class VisualizerComponent implements OnInit, OnDestroy {
   createCircles(): Circle[] {
     return Array.from(
       { length: this.nbParticles },
-      (_, index) => new Circle(index, this.noise2D, this.WIDTH, this.HEIGHT)
+      (_, index) => new Circle(index, this.noise2D, this.WIDTH, this.HEIGHT),
     )
   }
 

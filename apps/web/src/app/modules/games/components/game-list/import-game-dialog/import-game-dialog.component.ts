@@ -26,7 +26,7 @@ export class ImportGameDialogComponent {
     private gameHttpService: GameHttpService,
     private adminGameHttpService: AdminGameHttpService,
     private authService: AuthService,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   submit(): void {

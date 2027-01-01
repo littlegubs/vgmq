@@ -18,7 +18,7 @@ export class SystemComponent {
   lobbyMessage = new FormControl<string>('')
   constructor(
     private http: SystemHttpService,
-    private lobbyHttpService: LobbyHttpService
+    private lobbyHttpService: LobbyHttpService,
   ) {}
 
   listJobs(): void {
@@ -28,7 +28,7 @@ export class SystemComponent {
       .pipe(
         finalize(() => {
           this.getListJobsLoading = false
-        })
+        }),
       )
       .subscribe((res) => {
         console.log(res)
@@ -42,7 +42,7 @@ export class SystemComponent {
       .pipe(
         finalize(() => {
           this.resetPublicLobbiesLoading = false
-        })
+        }),
       )
       .subscribe(() => {})
   }
@@ -54,7 +54,7 @@ export class SystemComponent {
       .pipe(
         finalize(() => {
           this.resetPrivateLobbiesLoading = false
-        })
+        }),
       )
       .subscribe(() => {})
   }
@@ -66,7 +66,7 @@ export class SystemComponent {
       .pipe(
         finalize(() => {
           this.lobbyMessageLoading = false
-        })
+        }),
       )
       .subscribe(() => {
         this.lobbyMessage.setValue('')

@@ -19,7 +19,10 @@ export class SkipButtonComponent implements OnInit, OnDestroy {
   playersCount = 1
   votedSkip = false
   isPaused = false
-  constructor(private lobbySocket: LobbySocket, private lobbyStore: LobbyStore) {}
+  constructor(
+    private lobbySocket: LobbySocket,
+    private lobbyStore: LobbyStore,
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions.push(
@@ -34,7 +37,7 @@ export class SkipButtonComponent implements OnInit, OnDestroy {
       }),
       this.lobbyStore.me.subscribe((me) => {
         this.votedSkip = me?.voteSkip
-      })
+      }),
     )
   }
 

@@ -17,7 +17,7 @@ export class ApiInterceptor implements HttpInterceptor {
             return this.authService.refreshToken().pipe(
               switchMap(() => {
                 return next.handle(this.addAuthenticationToken(request))
-              })
+              }),
             )
           } else {
             if (new RegExp(`^${environment.apiEndpoint}/auth/refresh`).test(request.url)) {
@@ -31,7 +31,7 @@ export class ApiInterceptor implements HttpInterceptor {
         } else {
           return throwError(() => error)
         }
-      })
+      }),
     )
   }
 

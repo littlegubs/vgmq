@@ -15,14 +15,14 @@ import { LobbyStore } from '../../../../../core/store/lobby.store'
         'true',
         style({
           opacity: 0,
-        })
+        }),
       ),
       transition('* => true', [
         animate(
           '0.5s ease-out',
           style({
             opacity: 0,
-          })
+          }),
         ),
       ]),
     ]),
@@ -31,14 +31,14 @@ import { LobbyStore } from '../../../../../core/store/lobby.store'
         'void',
         style({
           opacity: 0,
-        })
+        }),
       ),
       transition(':enter', [
         animate(
           '0.5s ease-in',
           style({
             opacity: 1,
-          })
+          }),
         ),
       ]),
     ]),
@@ -57,7 +57,7 @@ export class LeaderboardComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const users = await firstValueFrom(
-      this.lobbyStore.users.pipe(filter((users) => users !== null && users.length > 0))
+      this.lobbyStore.users.pipe(filter((users) => users !== null && users.length > 0)),
     )
     this.users = this.lobbyStore.sortUsersByPoints(users)
     setTimeout(() => {

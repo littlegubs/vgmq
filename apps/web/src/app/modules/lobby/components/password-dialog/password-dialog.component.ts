@@ -41,7 +41,7 @@ export class PasswordDialogComponent implements OnInit, OnDestroy {
     private lobbyService: LobbyService,
     private socket: LobbySocket,
     private dialogRef: MatDialogRef<PasswordDialogComponent>,
-    private authService: AuthService
+    private authService: AuthService,
   ) {}
 
   ngOnInit(): void {

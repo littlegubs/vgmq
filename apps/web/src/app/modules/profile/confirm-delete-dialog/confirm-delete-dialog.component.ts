@@ -14,7 +14,7 @@ export class ConfirmDeleteDialogComponent {
   constructor(
     public dialogRef: MatDialogRef<ConfirmDeleteDialogComponent>,
     private profileHttpService: ProfileHttpService,
-    private authService: AuthService
+    private authService: AuthService,
   ) {}
 
   submit(): void {

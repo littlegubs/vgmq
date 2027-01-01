@@ -147,7 +147,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
     private gameHttpService: GameHttpService,
     private router: Router,
     private lobbyStore: LobbyStore,
-    private authService: AuthService
+    private authService: AuthService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -198,9 +198,9 @@ export class ConfigComponent implements OnInit, OnDestroy {
                   id: new FormControl(collectionFilter.id),
                   type: new FormControl(collectionFilter.type),
                   limitation: new FormControl(collectionFilter.limitation),
-                })
+                }),
             )
-          : []
+          : [],
       ),
       genreFilters: new FormArray(
         this.lobby?.genreFilters
@@ -210,9 +210,9 @@ export class ConfigComponent implements OnInit, OnDestroy {
                   id: new FormControl(genreFilter.id),
                   type: new FormControl(genreFilter.type),
                   limitation: new FormControl(genreFilter.limitation),
-                })
+                }),
             )
-          : []
+          : [],
       ),
       themeFilters: new FormArray(
         this.lobby?.themeFilters
@@ -222,9 +222,9 @@ export class ConfigComponent implements OnInit, OnDestroy {
                   id: new FormControl(themeFilter.id),
                   type: new FormControl(themeFilter.type),
                   limitation: new FormControl(themeFilter.limitation),
-                })
+                }),
             )
-          : []
+          : [],
       ),
     })
     this.loading = false
@@ -249,7 +249,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
                 type: new FormControl<FilterType>(collectionFilter.type, [Validators.required.bind(this)]),
                 limitation: new FormControl(collectionFilter.limitation),
               })
-            })
+            }),
           )
           this.lobbyForm.controls.genreFilters = new FormArray(
             lobby.genreFilters.map((collectionFilter) => {
@@ -258,7 +258,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
                 type: new FormControl<FilterType>(collectionFilter.type, [Validators.required.bind(this)]),
                 limitation: new FormControl(collectionFilter.limitation),
               })
-            })
+            }),
           )
           this.lobbyForm.controls.themeFilters = new FormArray(
             lobby.themeFilters.map((collectionFilter) => {
@@ -267,7 +267,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
                 type: new FormControl<FilterType>(collectionFilter.type, [Validators.required.bind(this)]),
                 limitation: new FormControl(collectionFilter.limitation),
               })
-            })
+            }),
           )
           this.collectionFilters = lobby.collectionFilters
           this.genreFilters = lobby.genreFilters
@@ -314,13 +314,13 @@ export class ConfigComponent implements OnInit, OnDestroy {
     this.collections = this.collectionFormControl.valueChanges.pipe(
       startWith(''),
       switchMap((name: string | null) =>
-        name === null ? this.collections : this.gameHttpService.getCollections(name)
+        name === null ? this.collections : this.gameHttpService.getCollections(name),
       ),
       map((collections) => {
         return collections.filter(
-          (collection) => !this.collectionFilters.map((c) => c.collection.id).includes(collection.id)
+          (collection) => !this.collectionFilters.map((c) => c.collection.id).includes(collection.id),
         )
-      })
+      }),
     )
     this.genres = this.gameHttpService.getGenres('')
     this.genres = this.genreFormControl.valueChanges.pipe(
@@ -328,7 +328,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
       switchMap((name: string | null) => (name === null ? this.genres : this.gameHttpService.getGenres(name))),
       map((genre) => {
         return genre.filter((genre) => !this.genreFilters.map((g) => g.genre.id).includes(genre.id))
-      })
+      }),
     )
     this.themes = this.gameHttpService.getThemes('')
     this.themes = this.themeFormControl.valueChanges.pipe(
@@ -336,7 +336,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
       switchMap((name: string | null) => (name === null ? this.themes : this.gameHttpService.getThemes(name))),
       map((themes) => {
         return themes.filter((theme) => !this.themeFilters.map((t) => t.theme.id).includes(theme.id))
-      })
+      }),
     )
   }
 
@@ -457,7 +457,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
         id: new FormControl(collection.id, [Validators.required.bind(this)]),
         type: new FormControl<FilterType>('exclusion', [Validators.required.bind(this)]),
         limitation: new FormControl(1),
-      })
+      }),
     )
     this.collectionFormControl.setValue('')
   }
@@ -476,7 +476,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
         id: new FormControl(genre.id, [Validators.required.bind(this)]),
         type: new FormControl<FilterType>('exclusion', [Validators.required.bind(this)]),
         limitation: new FormControl(1),
-      })
+      }),
     )
     this.genreFormControl.setValue('')
   }
@@ -495,7 +495,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
         id: new FormControl(theme.id, [Validators.required.bind(this)]),
         type: new FormControl<FilterType>('exclusion', [Validators.required.bind(this)]),
         limitation: new FormControl(1),
-      })
+      }),
     )
     this.themeFormControl.setValue('')
   }
@@ -517,7 +517,7 @@ export class ConfigComponent implements OnInit, OnDestroy {
       },
       () => {
         /* clipboard write failed */
-      }
+      },
     )
   }
 }

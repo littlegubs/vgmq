@@ -16,7 +16,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   constructor(
     private userStore: UserStore,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   ngOnInit(): void {

@@ -22,7 +22,7 @@ export class GameItemComponent implements OnInit {
   constructor(
     private gameHttpService: GameHttpService,
     private authService: AuthService,
-    @Optional() private parentComponent?: ParentComponent
+    @Optional() private parentComponent?: ParentComponent,
   ) {}
 
   ngOnInit(): void {

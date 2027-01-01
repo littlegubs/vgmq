@@ -28,7 +28,7 @@ export class PlayingComponent implements OnInit {
 
   constructor(
     private lobbyStore: LobbyStore,
-    public localStorageHelper: LocalStorageHelper
+    public localStorageHelper: LocalStorageHelper,
   ) {}
 
   ngOnInit(): void {

@@ -47,7 +47,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private lobbyStore: LobbyStore,
     private snackBar: MatSnackBar,
-    private gameSearchService: GameSearchService
+    private gameSearchService: GameSearchService,
   ) {}
 
   ngOnDestroy(): void {

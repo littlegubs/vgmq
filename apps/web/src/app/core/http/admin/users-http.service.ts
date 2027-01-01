@@ -17,7 +17,7 @@ export class UsersHttpService {
     limit: number,
     search?: string,
     sort?: string,
-    order?: string
+    order?: string,
   ): Observable<PaginatedUsersResponse> {
     let params = new HttpParams().set('page', page.toString()).set('limit', limit.toString())
 

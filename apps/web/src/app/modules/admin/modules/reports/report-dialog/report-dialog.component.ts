@@ -31,7 +31,7 @@ export class ReportDialogComponent implements OnInit {
     public dialogRef: MatDialogRef<ReportDialogComponent>,
     @Inject(MAT_DIALOG_DATA) public report: LobbyReport,
     private http: HttpClient,
-    private snackBar: MatSnackBar
+    private snackBar: MatSnackBar,
   ) {}
 
   ngOnInit(): void {
@@ -67,7 +67,7 @@ export class ReportDialogComponent implements OnInit {
   ban(): void {
     if (
       !confirm(
-        `Are you sure you want to BAN ${this.report.reported.username}? This will also delete the report and chat history.`
+        `Are you sure you want to BAN ${this.report.reported.username}? This will also delete the report and chat history.`,
       )
     )
       return

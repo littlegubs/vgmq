@@ -35,8 +35,6 @@ export default tseslint.config(
       '@angular-eslint/prefer-inject': 'off',
       // Re-enable in Phase 6.3 when migrating Eager components to Signals + OnPush
       '@angular-eslint/prefer-on-push-component-change-detection': 'off',
-      // Restore to 'error' in Phase 6.1 alongside removing temporary apps/web/.prettierrc
-      'prettier/prettier': 'warn',
       '@angular-eslint/directive-selector': [
         'error',
         {
@@ -117,11 +115,7 @@ export default tseslint.config(
   },
   {
     files: ['**/*.worker.ts'],
-    extends: [
-      eslint.configs.recommended,
-      ...tseslint.configs.recommendedTypeChecked,
-      prettierRecommended,
-    ],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommendedTypeChecked, prettierRecommended],
     languageOptions: {
       globals: {
         ...globals.worker,
@@ -132,7 +126,6 @@ export default tseslint.config(
       },
     },
     rules: {
-      'prettier/prettier': 'warn',
       'no-duplicate-imports': 'error',
       'no-return-await': 'error',
       'no-unneeded-ternary': 'error',
@@ -154,5 +147,5 @@ export default tseslint.config(
     files: ['**/*.html'],
     extends: [...angular.configs.templateRecommended],
     rules: {},
-  }
+  },
 )

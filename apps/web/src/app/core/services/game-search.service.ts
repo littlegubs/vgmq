@@ -131,7 +131,7 @@ export class GameSearchService implements OnDestroy {
             allowCollectionAnswer,
             limit,
           },
-          this.pendingSearch
+          this.pendingSearch,
         )
       } catch {
         // Worker failed at runtime; fall back transparently to in-memory engine
@@ -228,7 +228,7 @@ export class GameSearchService implements OnDestroy {
   private async hydrateEngine(
     dataset: GameSearchIndexDataset,
     etag: string | undefined,
-    fetchedAt: number
+    fetchedAt: number,
   ): Promise<void> {
     this.lastDataset = dataset
     this.updateStats(dataset, fetchedAt)
@@ -243,7 +243,7 @@ export class GameSearchService implements OnDestroy {
             id: 0,
             dataset,
           },
-          this.pendingInit
+          this.pendingInit,
         )
         this.hydrated = true
         this.hydratedEtag = etag
@@ -319,7 +319,7 @@ export class GameSearchService implements OnDestroy {
   private sendWorkerRequest<T>(
     worker: Worker,
     request: GameSearchWorkerRequest,
-    pendingMap: Map<number, PendingWorkerRequest<T>>
+    pendingMap: Map<number, PendingWorkerRequest<T>>,
   ): Promise<T> {
     const id = this.nextRequestId++
     const payload = { ...request, id }

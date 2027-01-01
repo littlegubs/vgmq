@@ -48,7 +48,7 @@ export class MusicRowComponent implements OnInit, OnDestroy {
 
   constructor(
     private gameHttpService: AdminGameHttpService,
-    private dialog: MatDialog
+    private dialog: MatDialog,
   ) {}
 
   ngOnInit(): void {

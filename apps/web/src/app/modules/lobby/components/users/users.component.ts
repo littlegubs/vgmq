@@ -16,19 +16,19 @@ import { NgClass } from '@angular/common'
         'wrongAnswer',
         style({
           color: 'white',
-        })
+        }),
       ),
       state(
         'correctAnswer',
         style({
           color: '#56ff43',
-        })
+        }),
       ),
       state(
         'default',
         style({
           color: 'white',
-        })
+        }),
       ),
       transition('* => wrongAnswer', [
         animate('1s', keyframes([style({ color: 'red', offset: 0 }), style({ color: 'white', offset: 0.75 })])),
@@ -49,7 +49,7 @@ export class UsersComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = []
   constructor(
     private lobbyStore: LobbyStore,
-    private socket: LobbySocket
+    private socket: LobbySocket,
   ) {}
 
   ngOnInit(): void {

@@ -11,7 +11,12 @@ export class Circle {
   i = 0
   rgb = this.getColor()
 
-  constructor(private index: number, private noise2D: NoiseFunction2D, private WIDTH: number, private HEIGHT: number) {}
+  constructor(
+    private index: number,
+    private noise2D: NoiseFunction2D,
+    private WIDTH: number,
+    private HEIGHT: number,
+  ) {}
 
   update(dataArray: Uint8Array): void {
     this.cachedValue = this.value
