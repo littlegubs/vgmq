@@ -186,7 +186,7 @@ export class GamesRepository {
             ]),
         )
 
-        if (options?.showDisabled === false) {
+        if (!options?.showDisabled) {
             baseQuery = baseQuery.where('games.enabled', '=', true)
         }
 

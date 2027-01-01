@@ -28,6 +28,9 @@ import { TaxonomiesRepository } from './repositories/taxonomies.repository'
 import { GamesService } from './services/games.service'
 import { IgdbService } from './services/igdb.service'
 
+const parseQueryBoolean = (value: boolean | string | undefined): boolean =>
+    value === true || value === 'true'
+
 @Controller('games')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class GamesController {
@@ -48,12 +51,12 @@ export class GamesController {
         const [games, count] = await this.gamesService.findByName(query.query, {
             limit: query.limit,
             skip: query.skip,
-            ...(query.filterByUser && { filterByUser: user }),
+            ...(parseQueryBoolean(query.filterByUser) && { filterByUser: user }),
             currentUserId: user.id,
-            showDisabled: query.showDisabled,
-            onlyShowWithoutMusics: query.onlyShowWithoutMusics,
+            showDisabled: parseQueryBoolean(query.showDisabled),
+            onlyShowWithoutMusics: parseQueryBoolean(query.onlyShowWithoutMusics),
             sortBy: query.sortBy,
-            nsfw: query.nsfw,
+            nsfw: parseQueryBoolean(query.nsfw),
         })
 
         return {
