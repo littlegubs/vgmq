@@ -1,5 +1,5 @@
-import { Component, HostListener, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { debounceTime } from 'rxjs'
+import { Component, HostListener, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
+import { debounceTime, Subscription } from 'rxjs'
 import { finalize } from 'rxjs/operators'
 import { Game, GameSearchSortBy } from '../../../../shared/models/game'
 import { GameHttpService } from '../../../../core/http/game-http.service'
@@ -15,15 +15,18 @@ import { AuthService } from '../../../../core/services/auth.service'
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
 })
-export class GameListComponent implements OnInit {
+export class GameListComponent implements OnInit, OnDestroy {
   games: Game[] = []
   gamesCount: number
   loading = false
+  hasMore = false
   myGames = false
   form: FormGroup
   scrollLoading = false
   innerWidth: number
   selectedGameIndex: number
+  private searchSub?: Subscription
+  private loadMoreSub?: Subscription
 
   gameSearchSortBy = GameSearchSortBy
 
@@ -65,14 +68,18 @@ export class GameListComponent implements OnInit {
   }
 
   search(): void {
+    this.searchSub?.unsubscribe()
+    this.loadMoreSub?.unsubscribe()
     this.loading = true
+    this.hasMore = false
     this.selectedGameIndex = undefined
-    this.gameHttpService
+    this.searchSub = this.gameHttpService
       .search(this.form.value, 0, 25)
       .pipe(finalize(() => (this.loading = false)))
       .subscribe((res) => {
         this.gamesCount = res.count
         this.games = res.data
+        this.hasMore = res.data.length > 0 && this.games.length < res.count
       })
   }
 
@@ -88,16 +95,23 @@ export class GameListComponent implements OnInit {
   }
 
   loadMoreGames(): void {
-    if (this.scrollLoading) {
+    if (this.loading || this.scrollLoading || !this.hasMore) {
       return
     }
     this.scrollLoading = true
-    this.gameHttpService
+    this.loadMoreSub = this.gameHttpService
       .search(this.form.value, this.games.length, 24)
       .pipe(finalize(() => (this.scrollLoading = false)))
       .subscribe((res) => {
+        this.gamesCount = res.count
         this.games = [...this.games, ...res.data]
+        this.hasMore = res.data.length > 0 && this.games.length < res.count
       })
+  }
+
+  ngOnDestroy(): void {
+    this.searchSub?.unsubscribe()
+    this.loadMoreSub?.unsubscribe()
   }
 
   openImportDialog(): void {
