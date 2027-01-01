@@ -13,6 +13,7 @@ infra/
 | ----------------- | ---------------------- | --------------------------------------------------------------------- |
 | Cloud Run API     | `cloud-run.tf`         | `vgmq-prod-api` (`APP_MODE=http`, `cpu_idle = true`, `1 vCPU / 1 GiB`) |
 | Cloud Run WS      | `cloud-run.tf`         | `vgmq-prod-realtime` (`APP_MODE=realtime`, `cpu_idle = false`, `1 vCPU / 1 GiB`, sticky, 3600s) |
+| Cloud Run Migrate | `cloud-run.tf`         | `vgmq-prod-db-migrate` (Drizzle migration job run by `deploy-back.yml` before rollout) |
 | Postgres          | `sql.tf`               | Cloud SQL Postgres 16, private IP only, EU backups + PITR             |
 | Redis             | `redis-vm.tf`          | COS VM (`redis:8-alpine`), persistent AOF disk, no public IP          |
 | Assets Bucket     | `storage.tf`           | Adopted via `import.sh`; CORS enabled for signed MP3 PUTs             |
@@ -92,5 +93,5 @@ Create a **`prod`** Environment in GitHub (`Settings -> Environments -> prod`):
 Run `pnpm release` from the repo root to interactively pick targets, bump semver (or enter a custom version), and push tags.
 
 - `infra@vX.Y.Z`: runs `terraform plan` on push; run **Terraform (prod)** manually with `action = apply` from the tag to apply.
-- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, and deploys both `vgmq-prod-api` and `vgmq-prod-realtime`.
+- `api@vX.Y.Z`: builds `apps/api/Dockerfile`, pushes to Artifact Registry, runs `vgmq-prod-db-migrate`, and deploys both `vgmq-prod-api` and `vgmq-prod-realtime`.
 - `web@vX.Y.Z`: builds `apps/web` and deploys `apps/web/dist/browser` to Cloudflare Pages (`--branch=main`).

@@ -18,6 +18,11 @@ output "realtime_service_name" {
   value       = module.realtime.name
 }
 
+output "db_migrate_job_name" {
+  description = "Cloud Run Job name for database migrations before CI deploys."
+  value       = google_cloud_run_v2_job.db_migrate.name
+}
+
 output "postgres_instance_connection_name" {
   description = "Cloud SQL connection name for cloud-sql-proxy."
   value       = google_sql_database_instance.postgres.connection_name

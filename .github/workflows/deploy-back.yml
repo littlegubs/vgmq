@@ -70,6 +70,32 @@ jobs:
           docker push "$IMAGE:latest"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
 
+      - name: Run database migrations
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+          IMAGE: ${{ steps.build.outputs.image }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          JOB="vgmq-prod-db-migrate"
+          if ! gcloud run jobs describe "$JOB" \
+              --project "$GCP_PROJECT_ID" \
+              --region "$GCP_REGION" >/dev/null 2>&1; then
+            echo "::error::Cloud Run job '$JOB' does not exist in $GCP_REGION. Run Terraform (prod) first."
+            exit 1
+          fi
+          gcloud run jobs update "$JOB" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --image "$IMAGE:$VERSION" \
+            --quiet
+          gcloud run jobs execute "$JOB" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --wait \
+            --quiet
+
       - name: Deploy to Cloud Run
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
@@ -115,6 +141,7 @@ jobs:
             echo "### Deployed \`api\` & \`realtime\` v$VERSION"
             echo
             echo "- image: \`$IMAGE:$VERSION\`"
+            echo "- \`vgmq-prod-db-migrate\`: applied"
             echo "- \`vgmq-prod-api\`: $API_URL"
             echo "- \`vgmq-prod-realtime\`: $REALTIME_URL"
           } >> "$GITHUB_STEP_SUMMARY"

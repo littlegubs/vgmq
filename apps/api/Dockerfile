@@ -49,6 +49,7 @@ RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 --gid nod
 COPY --from=prod-deps --chown=nestjs:nodejs /app /app
 COPY --from=builder --chown=nestjs:nodejs /app/apps/api/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/packages/db/dist /app/packages/db/dist
+COPY --from=builder --chown=nestjs:nodejs /app/packages/db/src/migrations /app/packages/db/src/migrations
 USER nestjs
 
 EXPOSE ${PORT}

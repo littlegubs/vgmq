@@ -11,6 +11,7 @@ infra
 .env
 .env.*
 *.sql
+!packages/db/src/migrations/*.sql
 **/upload
 **/data
 **/.data

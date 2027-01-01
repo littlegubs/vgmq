@@ -124,3 +124,82 @@ module "realtime" {
     google_artifact_registry_repository_iam_member.realtime_pull,
   ]
 }
+
+resource "google_cloud_run_v2_job" "db_migrate" {
+  name     = "${local.prefix}-db-migrate"
+  project  = var.project_id
+  location = var.region
+  labels   = { app = "vgmq", service = "db-migrate" }
+
+  deletion_protection = false
+
+  template {
+    task_count  = 1
+    parallelism = 1
+
+    template {
+      service_account = google_service_account.api.email
+      timeout         = "300s"
+      max_retries     = 0
+
+      # Direct VPC egress: reaches private Cloud SQL without a Cloud NAT.
+      vpc_access {
+        egress = "PRIVATE_RANGES_ONLY"
+
+        network_interfaces {
+          network    = google_compute_network.vpc.id
+          subnetwork = google_compute_subnetwork.main.id
+        }
+      }
+
+      containers {
+        image   = "${local.image_repo}/api:${var.image_tag}"
+        command = ["node"]
+        args    = ["/app/packages/db/dist/migrate.js"]
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+
+        dynamic "env" {
+          for_each = local.db_env
+
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+
+        env {
+          name = "PG_DB_PASSWORD"
+
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["PG_DB_PASSWORD"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    # deploy-back.yml updates the job image before executing it; without this,
+    # the next `terraform apply` would roll the job back to var.image_tag.
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+      client,
+      client_version,
+    ]
+  }
+
+  depends_on = [
+    google_secret_manager_secret_iam_member.api,
+    google_secret_manager_secret_version.generated,
+    google_artifact_registry_repository_iam_member.api_pull,
+  ]
+}
