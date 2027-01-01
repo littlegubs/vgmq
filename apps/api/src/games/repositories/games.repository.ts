@@ -8,6 +8,10 @@ import type { GameRow, GameSummary } from '../game.types'
 import { escapeLikePattern } from '../../utils/utils'
 import { AlternativeNamesRepository } from './alternative-names.repository'
 
+// Escaped in SQL after immutable_unaccent so expanded chars (e.g. "…" -> "...") stay literal.
+const REGEX_META_PATTERN = String.raw`[.^$*+?()\[\]{}|\\]`
+const REGEX_META_REPLACEMENT = String.raw`\\\&`
+
 export interface UpsertImportedGameInput {
     igdbId: number
     name: string
@@ -234,6 +238,46 @@ export class GamesRepository {
                 'countMusics',
             ),
         ])
+
+        if (trimmedQuery.length > 0) {
+            const normQuery = sql`lower(public.immutable_unaccent(${trimmedQuery}))`
+            const escapedNormQuery = sql`regexp_replace(${normQuery}, ${REGEX_META_PATTERN}, ${REGEX_META_REPLACEMENT}, 'g')`
+            const wholeWordPattern = sql`'(^|[^[:alnum:]])' || ${escapedNormQuery} || '([^[:alnum:]]|$)'`
+            const wordPrefixPattern = sql`'(^|[^[:alnum:]])' || ${escapedNormQuery}`
+
+            const matchRank = sql<number>`CASE
+                WHEN lower(public.immutable_unaccent(games.name)) = ${normQuery}
+                    OR EXISTS (
+                        SELECT 1
+                        FROM game_alternative_names an
+                        WHERE an.game_id = games.id
+                            AND an.enabled = true
+                            AND lower(public.immutable_unaccent(an.name)) = ${normQuery}
+                    )
+                    THEN 0
+                WHEN lower(public.immutable_unaccent(games.name)) ~ (${wholeWordPattern})
+                    OR EXISTS (
+                        SELECT 1
+                        FROM game_alternative_names an
+                        WHERE an.game_id = games.id
+                            AND an.enabled = true
+                            AND lower(public.immutable_unaccent(an.name)) ~ (${wholeWordPattern})
+                    )
+                    THEN 1
+                WHEN lower(public.immutable_unaccent(games.name)) ~ (${wordPrefixPattern})
+                    OR EXISTS (
+                        SELECT 1
+                        FROM game_alternative_names an
+                        WHERE an.game_id = games.id
+                            AND an.enabled = true
+                            AND lower(public.immutable_unaccent(an.name)) ~ (${wordPrefixPattern})
+                    )
+                    THEN 2
+                ELSE 3
+            END`
+
+            itemsQuery = itemsQuery.orderBy(matchRank, 'asc')
+        }
 
         switch (options?.sortBy) {
             case GameSearchSortBy.NameDesc:

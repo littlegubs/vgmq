@@ -13,7 +13,7 @@ import {
 
 import { exceptionPipe } from '../exception.pipe'
 import type { User } from '../users/user.types'
-import { GamesSearchDto } from './dto/games-search.dto'
+import { GameSearchSortBy, GamesSearchDto } from './dto/games-search.dto'
 import { GamesController } from './games.controller'
 import type { IgdbHttpService } from './http/igdb.http.service'
 import type { AlternativeNamesRepository } from './repositories/alternative-names.repository'
@@ -284,4 +284,53 @@ describe('Games and taxonomy unaccent search', () => {
             expect(queries[2]?.sql).not.toContain('where')
         })
     })
+})
+
+describe('GamesRepository.findByName word-boundary ranking', () => {
+    it('orders non-empty searches by word-boundary match tier before sortBy', async () => {
+        const { repository, queries } = createRecordingGamesRepository()
+
+        await repository.findByName('rio', { sortBy: GameSearchSortBy.CountUsersDesc })
+
+        expect(queries).toHaveLength(2)
+        const [itemsQuery, countQuery] = queries
+
+        expect(itemsQuery?.sql).toContain('order by CASE')
+        expect(itemsQuery?.sql).toContain('regexp_replace(lower(public.immutable_unaccent(')
+        expect(itemsQuery?.sql).toContain("'(^|[^[:alnum:]])'")
+        expect(itemsQuery?.sql).toContain("'([^[:alnum:]]|$)'")
+        expect(itemsQuery?.sql).toContain('FROM game_alternative_names an')
+        expect(itemsQuery?.sql).toMatch(
+            /order by CASE[\s\S]*END asc, "games"\."player_count" desc, "games"\."name" asc/,
+        )
+        expect(itemsQuery?.parameters).toContain('[.^$*+?()\\[\\]{}|\\\\]')
+        expect(itemsQuery?.parameters).toContain('\\\\\\&')
+
+        expect(countQuery?.sql).not.toContain('CASE')
+        expect(countQuery?.sql).not.toContain('order by')
+    })
+
+    it('keeps word-boundary tier ahead of NameAsc when query is non-empty', async () => {
+        const { repository, queries } = createRecordingGamesRepository()
+
+        await repository.findByName('rio', { sortBy: GameSearchSortBy.NameAsc })
+
+        expect(queries).toHaveLength(2)
+        expect(queries[0]?.sql).toMatch(/order by CASE[\s\S]*END asc, "games"\."name" asc/)
+    })
+
+    it.each(['', '   '])(
+        'omits word-boundary CASE ordering when query is %j',
+        async (blankQuery) => {
+            const { repository, queries } = createRecordingGamesRepository()
+
+            await repository.findByName(blankQuery, { sortBy: GameSearchSortBy.CountUsersDesc })
+
+            expect(queries).toHaveLength(2)
+            expect(queries[0]?.sql).not.toContain('CASE')
+            expect(queries[0]?.sql).toContain(
+                'order by "games"."player_count" desc, "games"."name" asc',
+            )
+        },
+    )
 })
