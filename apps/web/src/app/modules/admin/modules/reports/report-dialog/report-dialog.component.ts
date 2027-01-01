@@ -1,11 +1,12 @@
 import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog'
+import { MatButtonModule } from '@angular/material/button'
 import { HttpClient } from '@angular/common/http'
 import { LobbyReport } from '../reports.component'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { environment } from '../../../../../../environments/environment'
 import { CommonModule } from '@angular/common'
-import { SharedModule } from '../../../../../shared/shared.module'
+
 import { finalize } from 'rxjs/operators'
 
 export interface LobbyMessage {
@@ -18,9 +19,8 @@ export interface LobbyMessage {
 @Component({
   selector: 'app-report-dialog',
   templateUrl: './report-dialog.component.html',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [CommonModule, SharedModule, MatDialogModule],
+  imports: [CommonModule, MatDialogModule, MatButtonModule],
 })
 export class ReportDialogComponent implements OnInit {
   messages: LobbyMessage[] = []

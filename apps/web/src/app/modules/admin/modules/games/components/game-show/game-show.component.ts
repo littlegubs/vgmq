@@ -1,12 +1,12 @@
 import { ChangeDetectorRef, Component, OnInit, QueryList, ViewChildren, ChangeDetectionStrategy } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
 import { Game } from '../../../../../../shared/models/game'
-import { AbstractControl, FormBuilder, FormGroup, Validators } from '@angular/forms'
+import { AbstractControl, FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
 import { ApiErrorInterface } from '../../../../../../shared/models/api-error.interface'
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http'
 import { AdminGameHttpService } from '../../../../../../core/http/admin-game-http.service'
-import { CdkDragDrop, CdkDropList, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop'
+import { CdkDragDrop, CdkDropList, moveItemInArray, transferArrayItem, CdkDrag } from '@angular/cdk/drag-drop'
 import { GameToMusic } from '../../../../../../shared/models/game-to-music'
 import { GameAlbum } from '../../../../../../shared/models/game-album'
 import { AlbumsHttpService } from '../../../../../../core/http/admin/albums-http.service'
@@ -15,12 +15,32 @@ import { environment } from '../../../../../../../environments/environment'
 import { MatDialog } from '@angular/material/dialog'
 import { GameSearchService } from '../../../../../../core/services/game-search.service'
 import { ConfirmGamePurgeDialogComponent } from './components/confirm-game-purge-dialog/confirm-game-purge-dialog.component'
+import { MatButton } from '@angular/material/button'
+import { MatSlideToggle } from '@angular/material/slide-toggle'
+import { MatTabGroup, MatTab } from '@angular/material/tabs'
+import { NgClass } from '@angular/common'
+import { MatProgressBar } from '@angular/material/progress-bar'
+import { MusicRowComponent } from './components/music-row/music-row.component'
+import { AlternativeNameRowComponent } from './components/alternate-name-row/alternative-name-row.component'
 
 @Component({
   selector: 'app-game-show',
   templateUrl: './game-show.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    MatButton,
+    MatSlideToggle,
+    FormsModule,
+    MatTabGroup,
+    MatTab,
+    ReactiveFormsModule,
+    NgClass,
+    MatProgressBar,
+    CdkDropList,
+    MusicRowComponent,
+    CdkDrag,
+    AlternativeNameRowComponent,
+  ],
 })
 export class GameShowComponent implements OnInit {
   slug: string

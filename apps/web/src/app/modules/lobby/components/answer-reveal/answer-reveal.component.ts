@@ -5,19 +5,25 @@ import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LobbyMusic } from '../../../../shared/models/lobby-music'
 import { GameHttpService } from '../../../../core/http/game-http.service'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
+import { NgClass, NgStyle } from '@angular/common'
+import { MatMiniFabButton } from '@angular/material/button'
+import { MatIcon } from '@angular/material/icon'
 
 @Component({
   selector: 'app-lobby-answer-reveal',
   templateUrl: './answer-reveal.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgClass, MatMiniFabButton, NgStyle, MatIcon],
 })
 export class AnswerRevealComponent implements OnInit, OnDestroy {
   answer?: LobbyMusic | null
   me: LobbyUser
   interactedWithList = false
   subscriptions: Subscription[] = []
-  constructor(private lobbyStore: LobbyStore, private gameHttpService: GameHttpService) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private gameHttpService: GameHttpService
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions = [

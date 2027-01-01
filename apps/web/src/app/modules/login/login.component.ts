@@ -1,18 +1,19 @@
 import { AfterViewInit, Component, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
-import { FormBuilder, FormGroup, Validators } from '@angular/forms'
-import { Router } from '@angular/router'
+import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { Router, RouterLink } from '@angular/router'
 import { AuthHttpService } from '../../core/http/auth.http.service'
 import { finalize } from 'rxjs/operators'
 import { ApiErrorInterface } from '../../shared/models/api-error.interface'
 import { AuthService } from '../../core/services/auth.service'
 import { RecaptchaService } from '../../shared/services/recaptcha.service'
 import { Subscription } from 'rxjs'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-login',
   templateUrl: './login.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass, RouterLink],
 })
 export class LoginComponent implements AfterViewInit, OnDestroy {
   loginForm: FormGroup

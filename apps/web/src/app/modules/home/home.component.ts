@@ -7,6 +7,8 @@ import { EMPTY, firstValueFrom, fromEvent, merge, of, Subscription, timer } from
 import { catchError, exhaustMap, switchMap } from 'rxjs/operators'
 import { EditUsernameDialogComponent } from './components/edit-username-dialog/edit-username-dialog.component'
 import { ProfileHttpService } from '../../core/http/profile.http.service'
+import { RouterLink } from '@angular/router'
+import { HomeLobbyComponent } from './components/home-lobby/home-lobby.component'
 
 const LOBBY_POLL_INTERVAL_MS = 10_000
 
@@ -14,7 +16,7 @@ const LOBBY_POLL_INTERVAL_MS = 10_000
   selector: 'app-home',
   templateUrl: './home.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [RouterLink, HomeLobbyComponent],
 })
 export class HomeComponent implements OnInit, OnDestroy {
   publicLobbies: Lobby[]

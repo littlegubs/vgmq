@@ -1,19 +1,49 @@
 import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core'
 import { UserFromAdmin } from '../../../../../../shared/models/user'
-import { MatTableDataSource } from '@angular/material/table'
+import {
+  MatTableDataSource,
+  MatTable,
+  MatColumnDef,
+  MatHeaderCellDef,
+  MatHeaderCell,
+  MatCellDef,
+  MatCell,
+  MatHeaderRowDef,
+  MatHeaderRow,
+  MatRowDef,
+  MatRow,
+  MatNoDataRow,
+} from '@angular/material/table'
 import { MatPaginator } from '@angular/material/paginator'
-import { MatSort } from '@angular/material/sort'
+import { MatSort, MatSortHeader } from '@angular/material/sort'
 import { MatDialog } from '@angular/material/dialog'
 import { BanDialogComponent } from './ban-dialog/ban-dialog.component'
 import { UsersHttpService } from '../../../../../../core/http/admin/users-http.service'
 import { Subscription, merge, Subject } from 'rxjs'
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators'
+import { MatButton } from '@angular/material/button'
 
 @Component({
   selector: 'app-users-table',
   templateUrl: './users-table.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    MatTable,
+    MatSort,
+    MatColumnDef,
+    MatHeaderCellDef,
+    MatHeaderCell,
+    MatSortHeader,
+    MatCellDef,
+    MatCell,
+    MatButton,
+    MatHeaderRowDef,
+    MatHeaderRow,
+    MatRowDef,
+    MatRow,
+    MatNoDataRow,
+    MatPaginator,
+  ],
 })
 export class UsersTableComponent implements AfterViewInit, OnInit, OnDestroy {
   dialogSubscription: Subscription | undefined
@@ -27,7 +57,10 @@ export class UsersTableComponent implements AfterViewInit, OnInit, OnDestroy {
   searchSubject = new Subject<string>()
   currentSearch = ''
 
-  constructor(public dialog: MatDialog, private http: UsersHttpService) {}
+  constructor(
+    public dialog: MatDialog,
+    private http: UsersHttpService
+  ) {}
 
   @ViewChild(MatPaginator) paginator: MatPaginator
   @ViewChild(MatSort) sort: MatSort

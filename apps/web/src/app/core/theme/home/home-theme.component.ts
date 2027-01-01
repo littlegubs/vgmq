@@ -3,12 +3,15 @@ import { UserStore } from '../../store/user.store'
 import { AuthService } from '../../services/auth.service'
 import { AuthHttpService } from '../../http/auth.http.service'
 import { retry, timer } from 'rxjs'
+import { MaintenanceComponent } from './maintenance/maintenance.component'
+import { LoggedInComponent } from './logged-in/logged-in.component'
+import { AnonymousComponent } from './anonymous/anonymous.component'
 
 @Component({
   selector: 'app-home-theme',
   templateUrl: './home-theme.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [MaintenanceComponent, LoggedInComponent, AnonymousComponent],
 })
 export class HomeThemeComponent implements OnInit {
   loggedIn = false

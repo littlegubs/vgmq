@@ -3,17 +3,20 @@ import { debounceTime, Subscription } from 'rxjs'
 import { finalize } from 'rxjs/operators'
 import { Game, GameSearchSortBy } from '../../../../shared/models/game'
 import { GameHttpService } from '../../../../core/http/game-http.service'
-import { FormControl, FormGroup } from '@angular/forms'
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Params, Router } from '@angular/router'
 import { MatDialog } from '@angular/material/dialog'
 import { ImportGameDialogComponent } from './import-game-dialog/import-game-dialog.component'
 import { AuthService } from '../../../../core/services/auth.service'
+import { MatCheckbox } from '@angular/material/checkbox'
+import { GameItemComponent } from '../../../../shared/components/game-item/game-item.component'
+import { GameShowComponent } from '../game-show/game-show.component'
 
 @Component({
   selector: 'app-game-list',
   templateUrl: './game-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, MatCheckbox, GameItemComponent, GameShowComponent],
 })
 export class GameListComponent implements OnInit, OnDestroy {
   games: Game[] = []

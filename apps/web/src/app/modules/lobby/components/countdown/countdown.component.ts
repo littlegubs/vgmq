@@ -6,7 +6,6 @@ import { firstValueFrom, Subscription } from 'rxjs'
   selector: 'app-lobby-countdown',
   templateUrl: './countdown.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class CountdownComponent implements OnInit, OnDestroy {
   countdown: number | undefined

@@ -2,7 +2,6 @@ import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from 
 
 @Component({
   selector: 'app-lobby-vertical-volume-slider',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './vertical-volume-slider.component.html',
 })

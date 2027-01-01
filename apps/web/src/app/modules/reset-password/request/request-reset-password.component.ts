@@ -1,5 +1,5 @@
 import { AfterViewInit, Component, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
-import { FormBuilder, FormGroup, Validators } from '@angular/forms'
+import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { AuthHttpService } from '../../../core/http/auth.http.service'
 import { finalize } from 'rxjs/operators'
 import { environment } from '../../../../environments/environment'
@@ -7,12 +7,14 @@ import { ApiErrorInterface } from '../../../shared/models/api-error.interface'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { RecaptchaService } from '../../../shared/services/recaptcha.service'
 import { Subscription } from 'rxjs'
+import { NgClass } from '@angular/common'
+import { RouterLink } from '@angular/router'
 
 @Component({
   selector: 'app-request-reset-password',
   templateUrl: './request-reset-password.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass, RouterLink],
 })
 export class RequestResetPasswordComponent implements AfterViewInit, OnDestroy {
   form: FormGroup

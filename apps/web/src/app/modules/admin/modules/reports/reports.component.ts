@@ -5,7 +5,7 @@ import { ReportDialogComponent } from './report-dialog/report-dialog.component'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { environment } from '../../../../../environments/environment'
 import { CommonModule } from '@angular/common'
-import { SharedModule } from '../../../../shared/shared.module'
+
 import { finalize } from 'rxjs/operators'
 
 export enum ReportStatus {
@@ -27,9 +27,8 @@ export interface LobbyReport {
 @Component({
   selector: 'app-reports',
   templateUrl: './reports.component.html',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [CommonModule, SharedModule],
+  imports: [CommonModule],
 })
 export class ReportsComponent implements OnInit {
   pendingReports: LobbyReport[] = []
@@ -37,7 +36,11 @@ export class ReportsComponent implements OnInit {
   loading = true
   ReportStatus = ReportStatus
 
-  constructor(private http: HttpClient, private dialog: MatDialog, private snackBar: MatSnackBar) {}
+  constructor(
+    private http: HttpClient,
+    private dialog: MatDialog,
+    private snackBar: MatSnackBar
+  ) {}
 
   ngOnInit(): void {
     this.loadReports()

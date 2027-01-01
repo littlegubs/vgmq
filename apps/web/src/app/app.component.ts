@@ -3,12 +3,13 @@ import { Subscription } from 'rxjs'
 
 import { GameSearchService } from './core/services/game-search.service'
 import { UserStore } from './core/store/user.store'
+import { RouterOutlet } from '@angular/router'
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [RouterOutlet],
 })
 export class AppComponent implements OnInit, OnDestroy {
   private userLoggedInSubscription?: Subscription

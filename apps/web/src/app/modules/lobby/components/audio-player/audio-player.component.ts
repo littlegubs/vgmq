@@ -5,12 +5,34 @@ import { map, Subscription } from 'rxjs'
 import { LocalStorageHelper } from '../../../../core/helpers/local-storage-helper'
 import { LobbyUser, LobbyUserRoles } from '../../../../shared/models/lobby-user'
 import { distinctUntilChanged } from 'rxjs/operators'
+import { PauseButtonComponent } from '../pause-button/pause-button.component'
+import { SkipButtonComponent } from '../skip-button/skip-button.component'
+import { NgClass } from '@angular/common'
+import { MatIcon } from '@angular/material/icon'
+import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu'
+import { MdbTooltipModule } from 'mdb-angular-ui-kit/tooltip'
+import { MatSlider, MatSliderThumb } from '@angular/material/slider'
+import { MatSlideToggle } from '@angular/material/slide-toggle'
+import { VerticalVolumeSliderComponent } from '../vertical-volume-slider/vertical-volume-slider.component'
 
 @Component({
   selector: 'app-lobby-audio-player',
   templateUrl: './audio-player.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    PauseButtonComponent,
+    SkipButtonComponent,
+    NgClass,
+    MatIcon,
+    MatMenuTrigger,
+    MatMenu,
+    MatMenuItem,
+    MdbTooltipModule,
+    MatSlider,
+    MatSliderThumb,
+    MatSlideToggle,
+    VerticalVolumeSliderComponent,
+  ],
 })
 export class AudioPlayerComponent implements OnInit, OnDestroy {
   audio?: HTMLAudioElement
@@ -28,7 +50,10 @@ export class AudioPlayerComponent implements OnInit, OnDestroy {
   readonly lobbyStatuses = LobbyStatuses
   readonly LobbyUserRoles = LobbyUserRoles
 
-  constructor(private lobbyStore: LobbyStore, private localStorageHelper: LocalStorageHelper) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private localStorageHelper: LocalStorageHelper
+  ) {}
 
   ngOnInit(): void {
     this.lobbyStore.me.subscribe((me) => {

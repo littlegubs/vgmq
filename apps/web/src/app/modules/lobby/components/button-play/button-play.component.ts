@@ -6,12 +6,13 @@ import { Subscription } from 'rxjs'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
 import { Router } from '@angular/router'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-button-play',
   templateUrl: './button-play.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgClass],
 })
 export class ButtonPlayComponent implements OnInit, OnDestroy {
   lobby?: Lobby

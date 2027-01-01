@@ -32,7 +32,6 @@ import { animate, state, style, transition, trigger } from '@angular/animations'
     ]),
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class CountdownProgressComponent implements OnInit, OnDestroy {
   subscriptions: Array<Subscription>

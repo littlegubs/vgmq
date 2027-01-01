@@ -10,7 +10,6 @@ import { MatSnackBar } from '@angular/material/snack-bar'
   selector: 'app-confirmation',
   templateUrl: './confirmation.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class ConfirmationComponent implements OnInit {
   loading = false

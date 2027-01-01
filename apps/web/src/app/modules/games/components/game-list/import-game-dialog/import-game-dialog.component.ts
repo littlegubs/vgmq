@@ -1,18 +1,19 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { MatDialogRef } from '@angular/material/dialog'
-import { FormControl, Validators } from '@angular/forms'
+import { FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { finalize } from 'rxjs/operators'
 import { GameHttpService } from '../../../../../core/http/game-http.service'
 import { ApiErrorInterface } from '../../../../../shared/models/api-error.interface'
 import { AdminGameHttpService } from '../../../../../core/http/admin-game-http.service'
 import { AuthService } from '../../../../../core/services/auth.service'
 import { GameSearchService } from '../../../../../core/services/game-search.service'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-import-game-dialog',
   templateUrl: './import-game-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass],
 })
 export class ImportGameDialogComponent {
   loading = false

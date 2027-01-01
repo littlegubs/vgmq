@@ -4,12 +4,13 @@ import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Subscription } from 'rxjs'
 import { LobbyUser, LobbyUserRoles } from '../../../../shared/models/lobby-user'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
+import { MdbTooltipModule } from 'mdb-angular-ui-kit/tooltip'
 
 @Component({
   selector: 'app-lobby-information',
   templateUrl: './information.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [MdbTooltipModule],
 })
 export class InformationComponent implements OnInit {
   subscriptions: Subscription[] = []
@@ -17,7 +18,10 @@ export class InformationComponent implements OnInit {
   lobbyUserRoles = LobbyUserRoles
 
   lobby?: Lobby | null
-  constructor(private lobbyStore: LobbyStore, private socket: LobbySocket) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private socket: LobbySocket
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions = [

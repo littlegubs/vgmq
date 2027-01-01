@@ -1,6 +1,6 @@
 import { AfterViewInit, Component, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
-import { FormBuilder, FormGroup, Validators } from '@angular/forms'
-import { ActivatedRoute, Router } from '@angular/router'
+import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { finalize } from 'rxjs/operators'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { environment } from '../../../environments/environment'
@@ -9,12 +9,13 @@ import { AuthService } from '../../core/services/auth.service'
 import { ApiErrorInterface } from '../../shared/models/api-error.interface'
 import { RecaptchaService } from '../../shared/services/recaptcha.service'
 import { Subscription } from 'rxjs'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-reset-password',
   templateUrl: './reset-password.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass, RouterLink],
 })
 export class ResetPasswordComponent implements AfterViewInit, OnDestroy {
   form: FormGroup

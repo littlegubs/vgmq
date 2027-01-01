@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { FormControl, FormGroup, Validators } from '@angular/forms'
+import { FormControl, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { MatDialog } from '@angular/material/dialog'
 import { ConfirmDeleteDialogComponent } from './confirm-delete-dialog/confirm-delete-dialog.component'
 import { User } from '../../shared/models/user'
@@ -12,12 +12,28 @@ import { AuthService } from '../../core/services/auth.service'
 import { OAuthHttpService } from '../../core/http/oauth.http.service'
 import { GameSearchCacheStats, GameSearchService } from '../../core/services/game-search.service'
 import { getManualSyncCooldownMs } from '../../core/search/game-search-storage'
+import { NgClass, DatePipe } from '@angular/common'
+import {
+  MatAccordion,
+  MatExpansionPanel,
+  MatExpansionPanelHeader,
+  MatExpansionPanelTitle,
+} from '@angular/material/expansion'
 
 @Component({
   selector: 'app-profile',
   templateUrl: './profile.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    NgClass,
+    MatAccordion,
+    MatExpansionPanel,
+    MatExpansionPanelHeader,
+    MatExpansionPanelTitle,
+    FormsModule,
+    ReactiveFormsModule,
+    DatePipe,
+  ],
 })
 export class ProfileComponent implements OnInit, OnDestroy {
   user: Partial<User>

@@ -1,5 +1,5 @@
 import { Component, Input, OnInit, OnChanges, SimpleChanges, ChangeDetectionStrategy } from '@angular/core'
-import { ApexAnnotations, ApexAxisChartSeries, ApexNonAxisChartSeries, ApexXAxis } from 'ng-apexcharts'
+import { ApexAnnotations, ApexAxisChartSeries, ApexNonAxisChartSeries, ApexXAxis, ChartComponent } from 'ng-apexcharts'
 import { GraphData } from '../../../../../../shared/models/user'
 import { DateTime } from 'luxon'
 
@@ -7,7 +7,7 @@ import { DateTime } from 'luxon'
   selector: 'app-users-graph',
   templateUrl: './users-graph.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [ChartComponent],
 })
 export class UsersGraphComponent implements OnInit, OnChanges {
   @Input() graphData: GraphData[]

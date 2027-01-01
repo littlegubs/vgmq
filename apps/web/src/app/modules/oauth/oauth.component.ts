@@ -6,10 +6,13 @@ import { AuthService } from '../../core/services/auth.service'
   selector: 'app-oauth',
   template: `<p>Authenticating...</p> `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class OauthComponent implements OnInit {
-  constructor(private route: ActivatedRoute, private router: Router, private authService: AuthService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private authService: AuthService
+  ) {}
 
   ngOnInit(): void {
     this.route.queryParams.subscribe((params) => {

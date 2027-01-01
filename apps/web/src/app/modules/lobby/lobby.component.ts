@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
 import { LobbyHttpService } from '../../core/http/lobby.http.service'
-import { ActivatedRoute, Router } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { Lobby, LobbyStatuses, Message } from '../../shared/models/lobby'
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription, timer } from 'rxjs'
@@ -13,6 +13,11 @@ import { LobbyStore } from '../../core/store/lobby.store'
 import { LobbyUser } from '../../shared/models/lobby-user'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { LobbyMusic } from '../../shared/models/lobby-music'
+import { NgClass } from '@angular/common'
+import { WaitingComponent } from './waiting/waiting.component'
+import { PlayingComponent } from './playing/playing.component'
+import { ResultComponent } from './result/result.component'
+import { UsersComponent } from './components/users/users.component'
 
 type LobbyConnectionPhase = 'connecting' | 'booting' | 'joining'
 
@@ -22,7 +27,7 @@ const COLD_START_HINT_DELAY_MS = 2_000
   selector: 'app-lobby',
   templateUrl: './lobby.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgClass, WaitingComponent, PlayingComponent, ResultComponent, UsersComponent, RouterLink],
 })
 export class LobbyComponent implements OnInit, OnDestroy {
   lobbyCode: string

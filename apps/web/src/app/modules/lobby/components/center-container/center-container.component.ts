@@ -3,12 +3,31 @@ import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Lobby, LobbyHintMode, LobbyStatuses } from '../../../../shared/models/lobby'
 import { Subscription } from 'rxjs'
 import { LobbyUser, LobbyUserRoles, LobbyUserStatus } from '../../../../shared/models/lobby-user'
+import { NgClass } from '@angular/common'
+import { MatProgressBar } from '@angular/material/progress-bar'
+import { HintModeToggleComponent } from '../hint-mode-toggle/hint-mode-toggle.component'
+import { CountdownComponent } from '../countdown/countdown.component'
+import { HintModeComponent } from '../hint-mode/hint-mode.component'
+import { AnswerSelectComponent } from '../answer-select/answer-select.component'
+import { AudioPlayerComponent } from '../audio-player/audio-player.component'
+import { CountdownProgressComponent } from '../countdown-progress/countdown-progress.component'
+import { AnswerRevealMediaComponent } from '../answer-reveal-media/answer-reveal-media.component'
 
 @Component({
   selector: 'app-lobby-center-container',
   templateUrl: './center-container.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    NgClass,
+    MatProgressBar,
+    HintModeToggleComponent,
+    CountdownComponent,
+    HintModeComponent,
+    AnswerSelectComponent,
+    AudioPlayerComponent,
+    CountdownProgressComponent,
+    AnswerRevealMediaComponent,
+  ],
 })
 export class CenterContainerComponent implements OnInit, OnDestroy {
   answer?: string | null

@@ -32,7 +32,6 @@ export default tseslint.config(
       'unused-imports': unusedImports,
     },
     rules: {
-      '@angular-eslint/prefer-standalone': 'off',
       '@angular-eslint/prefer-inject': 'off',
       // Re-enable in Phase 6.3 when migrating Eager components to Signals + OnPush
       '@angular-eslint/prefer-on-push-component-change-detection': 'off',

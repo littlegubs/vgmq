@@ -8,7 +8,6 @@ import { HttpErrorResponse } from '@angular/common/http'
   selector: 'app-confirm-delete-dialog',
   templateUrl: './confirm-delete-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class ConfirmDeleteDialogComponent {
   errorMessage?: string

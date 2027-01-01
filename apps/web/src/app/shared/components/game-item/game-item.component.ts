@@ -3,12 +3,15 @@ import { Game } from '../../models/game'
 import { ParentComponent } from '../../interfaces/parent.interface'
 import { GameHttpService } from '../../../core/http/game-http.service'
 import { AuthService } from '../../../core/services/auth.service'
+import { NgClass, NgStyle } from '@angular/common'
+import { MatButton, MatMiniFabButton } from '@angular/material/button'
+import { MatIcon } from '@angular/material/icon'
 
 @Component({
   selector: 'app-game-item',
   templateUrl: './game-item.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgClass, NgStyle, MatButton, MatMiniFabButton, MatIcon],
 })
 export class GameItemComponent implements OnInit {
   @Input() game: Game

@@ -12,12 +12,13 @@ import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LocalStorageHelper } from '../../../../core/helpers/local-storage-helper'
 import { LobbyMusic } from '../../../../shared/models/lobby-music'
 import { YouTubePlayer } from '@angular/youtube-player'
+import { NgStyle } from '@angular/common'
 
 @Component({
   selector: 'app-answer-reveal-media',
   templateUrl: './answer-reveal-media.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [YouTubePlayer, NgStyle],
 })
 export class AnswerRevealMediaComponent implements OnInit, OnDestroy, AfterViewInit {
   subscriptions: Subscription[] = []
@@ -33,7 +34,10 @@ export class AnswerRevealMediaComponent implements OnInit, OnDestroy, AfterViewI
   currentScreenshotIndex = 0
   @ViewChildren('youtubePlayer') youtubePlayer: QueryList<YouTubePlayer>
 
-  constructor(private lobbyStore: LobbyStore, private localStorageHelper: LocalStorageHelper) {
+  constructor(
+    private lobbyStore: LobbyStore,
+    private localStorageHelper: LocalStorageHelper
+  ) {
     this.mediaTypeOnReveal = localStorageHelper.getDefaultMediaTypeOnReveal()
     setTimeout(() => {
       this.currentScreenshotIndex = 1

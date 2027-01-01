@@ -5,6 +5,7 @@ import { LobbyStore } from '../../../../core/store/lobby.store'
 import { animate, keyframes, state, style, transition, trigger } from '@angular/animations'
 import { Subscription } from 'rxjs'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-lobby-users',
@@ -35,7 +36,7 @@ import { LobbySocket } from '../../../../core/socket/lobby.socket'
     ]),
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgClass],
 })
 export class UsersComponent implements OnInit, OnDestroy {
   @Input() showRank = false
@@ -46,7 +47,10 @@ export class UsersComponent implements OnInit, OnDestroy {
   lobbyUserRoles = LobbyUserRoles
   lobbyUserStatus = LobbyUserStatus
   subscriptions: Subscription[] = []
-  constructor(private lobbyStore: LobbyStore, private socket: LobbySocket) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private socket: LobbySocket
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions = [

@@ -17,7 +17,6 @@ import { Subscription } from 'rxjs'
   selector: 'app-lobby-visualizer',
   templateUrl: './visualizer.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
 })
 export class VisualizerComponent implements OnInit, OnDestroy {
   @ViewChild('canvas', { static: true }) canvasElement!: ElementRef<HTMLCanvasElement>
@@ -34,7 +33,10 @@ export class VisualizerComponent implements OnInit, OnDestroy {
   audioContextSub: Subscription
   private animationFrameId?: number
 
-  constructor(private lobbyStore: LobbyStore, private localStorageHelper: LocalStorageHelper) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private localStorageHelper: LocalStorageHelper
+  ) {}
 
   ngOnInit(): void {
     const canvas = this.canvasElement.nativeElement

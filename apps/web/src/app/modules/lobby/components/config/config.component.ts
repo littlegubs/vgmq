@@ -1,5 +1,13 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core'
-import { FormArray, FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms'
+import {
+  FormArray,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  Validators,
+  FormsModule,
+  ReactiveFormsModule,
+} from '@angular/forms'
 import { LobbyHttpService } from '../../../../core/http/lobby.http.service'
 import {
   FilterType,
@@ -21,16 +29,49 @@ import { AuthService } from '../../../../core/services/auth.service'
 import { finalize, switchMap } from 'rxjs/operators'
 import { GameHttpService } from '../../../../core/http/game-http.service'
 import { Collection } from '../../../../shared/models/collection'
-import { MatAutocompleteSelectedEvent, MatOption } from '@angular/material/autocomplete'
+import {
+  MatAutocompleteSelectedEvent,
+  MatOption,
+  MatAutocompleteTrigger,
+  MatAutocomplete,
+} from '@angular/material/autocomplete'
 import { Genre } from '../../../../shared/models/genre'
 import { Theme } from '../../../../shared/models/theme'
 import { ApiErrorInterface } from '../../../../shared/models/api-error.interface'
+import { NgClass, AsyncPipe } from '@angular/common'
+import { MatIconButton } from '@angular/material/button'
+import { MatIcon } from '@angular/material/icon'
+import { MatSlider, MatSliderThumb, MatSliderRangeThumb } from '@angular/material/slider'
+import { MdbTooltipModule } from 'mdb-angular-ui-kit/tooltip'
+import { MatCheckbox } from '@angular/material/checkbox'
+import { MatRadioGroup, MatRadioButton } from '@angular/material/radio'
+import { MatFormField } from '@angular/material/form-field'
+import { MatInput } from '@angular/material/input'
 
 @Component({
   selector: 'app-lobby-config',
   templateUrl: './config.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    FormsModule,
+    ReactiveFormsModule,
+    NgClass,
+    MatIconButton,
+    MatIcon,
+    MatSlider,
+    MatSliderThumb,
+    MdbTooltipModule,
+    MatCheckbox,
+    MatRadioGroup,
+    MatRadioButton,
+    MatSliderRangeThumb,
+    MatFormField,
+    MatInput,
+    MatAutocompleteTrigger,
+    MatAutocomplete,
+    MatOption,
+    AsyncPipe,
+  ],
 })
 export class ConfigComponent implements OnInit, OnDestroy {
   lobbyForm?: FormGroup<{

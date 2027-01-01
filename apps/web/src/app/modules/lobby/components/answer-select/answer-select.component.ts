@@ -8,21 +8,36 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core'
 import { debounceTime, firstValueFrom, from, Observable, of, Subscription } from 'rxjs'
-import { FormControl } from '@angular/forms'
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Lobby } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { GameSearchService } from '../../../../core/services/game-search.service'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
 import { catchError, distinctUntilChanged, switchMap } from 'rxjs/operators'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
-import { MatAutocompleteTrigger } from '@angular/material/autocomplete'
+import { MatAutocompleteTrigger, MatAutocomplete, MatOption } from '@angular/material/autocomplete'
 import { GameAutocompleteResponse } from '../../../../shared/models/game'
+import { MatError, MatFormField } from '@angular/material/form-field'
+import { MatInput } from '@angular/material/input'
+import { NgClass, AsyncPipe, SlicePipe } from '@angular/common'
 
 @Component({
   selector: 'app-lobby-answer',
   templateUrl: './answer-select.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    MatError,
+    FormsModule,
+    MatFormField,
+    MatInput,
+    MatAutocompleteTrigger,
+    ReactiveFormsModule,
+    MatAutocomplete,
+    MatOption,
+    NgClass,
+    AsyncPipe,
+    SlicePipe,
+  ],
 })
 export class AnswerSelectComponent implements OnInit, AfterViewInit, OnDestroy {
   myControl = new FormControl()

@@ -1,16 +1,17 @@
 import { Component, Inject, ChangeDetectionStrategy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { UserFromAdmin } from '../../../../../../../shared/models/user'
-import { FormControl, Validators } from '@angular/forms'
+import { FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { UsersHttpService } from '../../../../../../../core/http/admin/users-http.service'
 import { finalize } from 'rxjs/operators'
 import { ApiErrorInterface } from '../../../../../../../shared/models/api-error.interface'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-ban-dialog',
   templateUrl: './ban-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass],
 })
 export class BanDialogComponent {
   errorMessage = ''

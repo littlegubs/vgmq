@@ -3,13 +3,15 @@ import { finalize } from 'rxjs/operators'
 import { AlternativeName } from '../../../../../../../../shared/models/alternative-name'
 import { AdminGameHttpService } from '../../../../../../../../core/http/admin-game-http.service'
 import { GameSearchService } from '../../../../../../../../core/services/game-search.service'
+import { MatSlideToggle } from '@angular/material/slide-toggle'
+import { FormsModule } from '@angular/forms'
 
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: '[alternativeNameRow]',
   templateUrl: './alternative-name-row.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [MatSlideToggle, FormsModule],
 })
 export class AlternativeNameRowComponent {
   @Input() alternativeName: AlternativeName

@@ -3,14 +3,16 @@ import { Game } from '../../../../shared/models/game'
 import { GameHttpService } from '../../../../core/http/game-http.service'
 import { GameToMusicType } from '../../../../shared/models/game-to-music'
 import { AlternativeName } from '../../../../shared/models/alternative-name'
-import { ViewportScroller } from '@angular/common'
+import { ViewportScroller, NgStyle } from '@angular/common'
 import { AuthService } from '../../../../core/services/auth.service'
+import { RouterLink } from '@angular/router'
+import { GameAlbumComponent } from './game-album/game-album.component'
 
 @Component({
   selector: 'app-game-show',
   templateUrl: './game-show.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [NgStyle, RouterLink, GameAlbumComponent],
 })
 export class GameShowComponent implements OnInit {
   game: Game

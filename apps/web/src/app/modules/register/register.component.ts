@@ -1,6 +1,6 @@
 import { AfterViewInit, Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { AbstractControl, FormBuilder, FormGroup, Validators } from '@angular/forms'
-import { Router } from '@angular/router'
+import { AbstractControl, FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { Router, RouterLink } from '@angular/router'
 import { AuthHttpService } from '../../core/http/auth.http.service'
 import { finalize } from 'rxjs/operators'
 import { environment } from '../../../environments/environment'
@@ -8,12 +8,13 @@ import { HttpErrorResponse } from '@angular/common/http'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { RecaptchaService } from '../../shared/services/recaptcha.service'
 import { Subscription } from 'rxjs'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-register',
   templateUrl: './register.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass, RouterLink],
 })
 export class RegisterComponent implements OnInit, AfterViewInit, OnDestroy {
   signupForm: FormGroup

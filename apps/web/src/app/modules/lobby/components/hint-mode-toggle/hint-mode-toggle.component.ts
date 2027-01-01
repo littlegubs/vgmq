@@ -4,13 +4,13 @@ import { Subscription } from 'rxjs'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
 import { Lobby, LobbyHintMode } from '../../../../shared/models/lobby'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
-import { MatSlideToggleChange } from '@angular/material/slide-toggle'
+import { MatSlideToggleChange, MatSlideToggle } from '@angular/material/slide-toggle'
 
 @Component({
   selector: 'app-hint-mode-toggle',
   templateUrl: './hint-mode-toggle.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [MatSlideToggle],
 })
 export class HintModeToggleComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = []
@@ -18,7 +18,10 @@ export class HintModeToggleComponent implements OnInit, OnDestroy {
   lobby: Lobby
 
   lobbyHintMode = LobbyHintMode
-  constructor(private lobbyStore: LobbyStore, private lobbySocket: LobbySocket) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private lobbySocket: LobbySocket
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions = [

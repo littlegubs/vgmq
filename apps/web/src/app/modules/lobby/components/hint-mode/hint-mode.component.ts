@@ -11,14 +11,14 @@ import {
 import { Subscription } from 'rxjs'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
-import { FormControl } from '@angular/forms'
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { LobbyUserRoles } from '../../../../shared/models/lobby-user'
 
 @Component({
   selector: 'app-hint-mode',
   templateUrl: './hint-mode.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule],
 })
 export class HintModeComponent implements OnInit, AfterViewInit, OnDestroy {
   subscriptions: Subscription[] = []
@@ -27,7 +27,10 @@ export class HintModeComponent implements OnInit, AfterViewInit, OnDestroy {
   formControl = new FormControl<string>('')
   @ViewChildren('xd') spans: QueryList<ElementRef>
 
-  constructor(private lobbyStore: LobbyStore, private lobbySocket: LobbySocket) {}
+  constructor(
+    private lobbyStore: LobbyStore,
+    private lobbySocket: LobbySocket
+  ) {}
 
   ngOnInit(): void {
     this.subscriptions = [

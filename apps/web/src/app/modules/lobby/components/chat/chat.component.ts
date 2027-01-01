@@ -10,18 +10,19 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core'
 import { Subscription } from 'rxjs'
-import { FormControl, Validators } from '@angular/forms'
+import { FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Message } from '../../../../shared/models/lobby'
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
 import { LobbyHttpService } from '../../../../core/http/lobby.http.service'
 import { MatSnackBar } from '@angular/material/snack-bar'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-lobby-chat',
   templateUrl: './chat.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule, NgClass],
 })
 export class ChatComponent implements OnInit, AfterViewInit, OnDestroy {
   subscriptions: Subscription[] = []

@@ -1,14 +1,14 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core'
 import { SystemHttpService } from '../../../../core/http/admin/system-http.service'
 import { finalize } from 'rxjs/operators'
-import { FormControl } from '@angular/forms'
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { LobbyHttpService } from '../../../../core/http/lobby.http.service'
 
 @Component({
   selector: 'app-system',
   templateUrl: './system.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [FormsModule, ReactiveFormsModule],
 })
 export class SystemComponent {
   getListJobsLoading = false
@@ -16,7 +16,10 @@ export class SystemComponent {
   resetPrivateLobbiesLoading = false
   lobbyMessageLoading = false
   lobbyMessage = new FormControl<string>('')
-  constructor(private http: SystemHttpService, private lobbyHttpService: LobbyHttpService) {}
+  constructor(
+    private http: SystemHttpService,
+    private lobbyHttpService: LobbyHttpService
+  ) {}
 
   listJobs(): void {
     this.getListJobsLoading = true

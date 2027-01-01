@@ -2,12 +2,14 @@ import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/
 import { LobbyStore } from '../../../../core/store/lobby.store'
 import { Subscription } from 'rxjs'
 import { LobbyUser } from '../../../../shared/models/lobby-user'
+import { MdbTooltipModule } from 'mdb-angular-ui-kit/tooltip'
+import { ScoreRowComponent } from './score-row.component'
 
 @Component({
   selector: 'app-lobby-score',
   templateUrl: './score.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [MdbTooltipModule, ScoreRowComponent],
 })
 export class ScoreComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = []

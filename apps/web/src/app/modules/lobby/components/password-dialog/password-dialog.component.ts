@@ -1,17 +1,35 @@
 import { Component, Inject, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core'
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
+import {
+  MAT_DIALOG_DATA,
+  MatDialogRef,
+  MatDialogTitle,
+  MatDialogContent,
+  MatDialogActions,
+  MatDialogClose,
+} from '@angular/material/dialog'
 import { LobbyService } from '../../../../core/services/lobby.service'
 import { LobbySocket } from '../../../../core/socket/lobby.socket'
-import { FormControl, Validators } from '@angular/forms'
+import { FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Lobby } from '../../../../shared/models/lobby'
 import { AuthService } from '../../../../core/services/auth.service'
 import { Subscription } from 'rxjs'
+import { CdkScrollable } from '@angular/cdk/scrolling'
+import { NgClass } from '@angular/common'
 
 @Component({
   selector: 'app-lobby-password-dialog',
   templateUrl: './password-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
+  imports: [
+    FormsModule,
+    MatDialogTitle,
+    CdkScrollable,
+    MatDialogContent,
+    NgClass,
+    ReactiveFormsModule,
+    MatDialogActions,
+    MatDialogClose,
+  ],
 })
 export class PasswordDialogComponent implements OnInit, OnDestroy {
   password = new FormControl('', Validators.required.bind(this))
